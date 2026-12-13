@@ -1,115 +1,212 @@
+<div align="center">
+
 # FaultLens
+
+### Autonomous AI Production Incident Investigator
 
 **From Production Failure to Verified Fix — Autonomously.**
 
-FaultLens is a proposed developer tool for investigating production-like incidents across microservices. It correlates logs, traces and recent code changes; attempts to reproduce a failure; proposes a patch; and verifies the patch before a developer decides whether to apply it.
+An agentic investigation platform designed to connect production signals, source code, reproducible failures, and tested patch proposals in one developer workflow.
 
-> **Status: architecture and hackathon MVP plan.** This repository currently contains documentation, not a running platform. No autonomous investigation, test execution or remediation is implemented yet.
+![Stage: Architecture & Design](https://img.shields.io/badge/stage-architecture_%26_design-2563eb?style=flat-square)
+![Focus: Agentic AI](https://img.shields.io/badge/focus-agentic_AI-7c3aed?style=flat-square)
+![Domain: Developer Tools](https://img.shields.io/badge/domain-developer_tools-0891b2?style=flat-square)
+![Approach: Evidence First](https://img.shields.io/badge/approach-evidence_first-059669?style=flat-square)
 
-## The problem
+[Architecture](docs/ARCHITECTURE.md) · [API & Event Contracts](docs/CONTRACTS.md) · [MVP Build Plan](docs/MVP.md)
 
-A checkout failure can originate in a payment timeout, an order-service regression or an unexpected response from another service. Monitoring identifies symptoms, but engineers still spend time finding the failing request, reviewing code changes, reproducing the bug and proving a fix works.
+</div>
 
-FaultLens organizes that work into one evidence-backed incident report.
+---
 
-## Proposed workflow
+## Overview
 
-```mermaid
-flowchart LR
-  A["Failure signal"] --> B["Correlate evidence"]
-  B --> C["Inspect repository"]
-  C --> D["Reproduce"]
-  D --> E["Propose patch"]
-  E --> F["Verify"]
-  F --> G["Developer review"]
-```
+Production incidents rarely arrive with a clear explanation. A failed checkout may involve an upstream timeout, a contract mismatch, or a regression introduced several deployments earlier. Engineers must reconstruct the request, correlate telemetry, inspect code, reproduce the failure, and validate a fix.
 
-The LangGraph workflow stores an incident ID, evidence references, hypotheses, repository revision, reproduction result, proposed diff and verification results. Each stage emits an auditable artifact. A hypothesis is shown as **unverified** until a matching reproduction succeeds; a fix is shown as **verified** only when the original failure reproduces before the patch and passes after it, with required regression tests passing.
+**FaultLens is designed to coordinate that investigation from the first failure signal to a reviewable patch.** Specialized agents work with actual logs, distributed traces, repository snapshots, and test artifacts. Each stage produces evidence that the developer can inspect.
 
-## Hackathon demo
+The intended result is a single incident report that answers four questions:
 
-The first target is a local e-commerce system with **User**, **Order** and **Payment** services. The demo induces a checkout failure, captures its trace and logs, locates the relevant code, reproduces the bug in an isolated container, proposes a patch and runs the same test with and without the patch. A developer reviews the diff in the dashboard; FaultLens does not deploy or merge it.
+- **What failed?** The affected request, service, and observed behavior.
+- **Why did it fail?** A root-cause hypothesis connected to telemetry and code.
+- **Can we reproduce it?** A controlled baseline test with the expected failure.
+- **Does the patch resolve it?** Results from the same fixture after the change, alongside regression tests.
 
-Three planned failure fixtures:
+> [!NOTE]
+> **Project status — architecture and MVP planning.** This repository currently contains the system design, proposed contracts, and implementation roadmap. The application, agents, and execution infrastructure have not been implemented. Features below describe the planned platform.
 
-| Scenario | Symptom | Expected investigation |
-| --- | --- | --- |
-| Payment timeout | Checkout returns an upstream timeout | Trace connects the order request to a slow payment call |
-| Idempotency regression | Retried checkout creates duplicate charges | A recent payment code change and duplicate event identify the cause |
-| Response schema mismatch | Order service returns HTTP 500 | Trace and contract test reveal an incompatible payment response |
+## Investigation workflow
 
-The **idempotency regression** is the primary live demo. The other two fixtures make the investigation repeatable and demonstrate more than one failure pattern.
+| Stage | Responsibility | Reviewable output |
+| :--- | :--- | :--- |
+| **01 · Detect** | Accept a failure event and establish the incident context | Incident record, affected service, time window, trace IDs |
+| **02 · Investigate** | Correlate logs and spans across services | Evidence bundle and ranked hypotheses |
+| **03 · Inspect** | Examine relevant code and recent changes at a pinned revision | Commit, file, and line references |
+| **04 · Reproduce** | Execute a controlled failure fixture in an isolated environment | Baseline test result and failure signature |
+| **05 · Propose** | Generate a minimal patch against the reproduced failure | Unified diff, rationale, and expected impact |
+| **06 · Verify** | Repeat the fixture and execute the required regression suite | Before/after results and verification gates |
+| **07 · Review** | Present the evidence and exact patch for a developer decision | Recorded approval or rejection |
 
-## Architecture at a glance
+Every conclusion must remain traceable to a source. When reproduction is inconclusive or verification fails, the workflow reports the limitation and requests review.
+
+## System architecture
+
+FaultLens separates incident intake, investigation execution, and code verification. FastAPI serves the control plane; a LangGraph worker runs investigations asynchronously; a dedicated runner executes reproduction and verification jobs.
 
 ```mermaid
 flowchart TB
-  UI["Next.js dashboard"] --> API["FastAPI control plane"]
-  API --> DB[("PostgreSQL")]
-  API --> Q["Redis job queue"]
-  Q --> W["LangGraph worker"]
-  W --> L["Loki logs"]
-  W --> T["Trace backend"]
-  W --> R["Pinned repository snapshot"]
-  W --> S["Isolated Docker runner"]
-  W --> AI["LLM provider"]
+  subgraph Control["Control plane"]
+    UI["Next.js dashboard"] --> API["FastAPI"]
+    API --> DB[("PostgreSQL")]
+    API --> Q["Redis queue"]
+  end
+
+  Q --> W["LangGraph investigation worker"]
   W --> DB
-  APP["User · Order · Payment"] --> O["OpenTelemetry collector"]
-  O --> L
-  O --> T
+
+  subgraph Context["Investigation context"]
+    T["Logs and traces"]
+    R["Pinned repository snapshot"]
+    L["LLM provider"]
+  end
+
+  W --> T
+  W --> R
+  W --> L
+  W --> S["Isolated Docker runner"]
+  S --> A["Test results and artifacts"]
+  A --> W
 ```
 
-The API accepts incident signals and serves status/report data. Workers execute the investigation outside the request path. Telemetry stores retain raw records; PostgreSQL stores incident state and immutable references to evidence. The isolated runner gets a fixed repository commit and a narrow, time-limited test command. The LLM proposes hypotheses and diffs, while tools produce the evidence and test outcomes.
+| Boundary | Responsibility |
+| :--- | :--- |
+| **Dashboard** | Incident history, investigation progress, evidence, patch review, and decisions |
+| **Control plane** | Incident intake, authorization, deduplication, durable records, and report access |
+| **Investigation worker** | Stateful orchestration, evidence collection, repository analysis, and patch proposals |
+| **Telemetry layer** | Correlated logs and traces from the instrumented demo services |
+| **Execution runner** | Bounded test execution against an exact repository revision and controlled fixture |
+| **Persistence layer** | Investigation checkpoints, evidence references, patch metadata, and review events |
 
-See [Architecture](docs/ARCHITECTURE.md) for boundaries, state transitions, data model and security controls; [MVP plan](docs/MVP.md) for the 24–48-hour build order and demo acceptance criteria; and [Contracts](docs/CONTRACTS.md) for API, event and report shapes.
+PostgreSQL is the source of truth for investigation state. Redis carries background work. Raw telemetry remains in its observability backend, while reports retain relevant references, excerpts, and artifact digests.
 
-## Proposed stack
+### Agent responsibilities
 
-| Layer | MVP choice | Purpose |
-| --- | --- | --- |
-| UI | Next.js, React, Tailwind CSS | Incident list, trace context, evidence, diff and approval view |
-| API and worker | Python, FastAPI, LangGraph | Incident intake and stateful investigation |
-| Persistent state | PostgreSQL | Incidents, runs, hypotheses, evidence references, decisions |
-| Jobs | Redis | Queue investigation requests; PostgreSQL remains source of truth |
-| Telemetry | OpenTelemetry, Loki, Jaeger | Correlated logs and traces for the demo |
-| Execution | Docker | Isolated reproduction and verification |
-| AI | Gemini or OpenAI adapter | Structured hypotheses and patch proposals |
-| Repository | GitHub | Source revision and future PR integration |
+The architecture defines six logical agent roles. These can run as nodes within one worker process for the MVP.
 
-Prometheus metrics, Grafana dashboards, pgvector retrieval and production deployment are **later enhancements**. The MVP should first demonstrate a trustworthy end-to-end path with a small, known codebase.
+| Agent | Primary responsibility | Required evidence |
+| :--- | :--- | :--- |
+| **Monitoring** | Normalize incoming failure signals and create incidents | Alert or failed request record |
+| **Investigation** | Correlate symptoms and evaluate possible causes | Logs, spans, and supporting or conflicting observations |
+| **Repository** | Locate relevant functions, dependencies, and changes | Repository revision and code references |
+| **Reproduction** | Test the suspected failure under controlled conditions | Baseline execution artifacts |
+| **Fix** | Propose a scoped modification with an explanation | Diff tied to the reproduced failure |
+| **Verification** | Evaluate the patch against the fixture and regression suite | Recorded test outcomes and gate results |
 
-## Intended repository layout
+LangGraph coordinates shared state, conditional transitions, bounded retries, and the review boundary. Model outputs propose hypotheses and changes; execution tools supply the test results.
 
-```text
-apps/web/                    # Next.js dashboard
-services/api/                # FastAPI routes and persistence
-services/worker/             # LangGraph investigation workflow
-services/demo/user/          # Demo user service
-services/demo/order/         # Demo order service
-services/demo/payment/       # Demo payment service and failure fixtures
-packages/contracts/          # Shared schemas and typed API client
-infra/compose.yaml           # Local Postgres, Redis, telemetry, services
-tests/e2e/                   # Incident-to-verification demo checks
-docs/                       # Architecture, contracts, MVP plan
+## Verification model
+
+A patch earns the verdict **`verified_for_fixture`** only when all required gates pass:
+
+1. **Baseline reproduction:** the original revision fails with the expected failure signature.
+2. **Controlled comparison:** the patched run uses the same base commit, fixture, and execution environment.
+3. **Failure resolution:** the reproduction test passes after applying the proposed diff.
+4. **Regression coverage:** the required regression suite passes.
+5. **Traceability:** the report includes the exact diff, commands, artifact references, and results.
+
+```mermaid
+flowchart TD
+  B{"Expected baseline failure?"}
+  B -->|Yes| P["Apply proposed diff to a fresh copy"]
+  B -->|No| R["Needs review"]
+  P --> T{"Fixture and regression gates pass?"}
+  T -->|Yes| V["Verified for fixture"]
+  T -->|No| R
+  V --> H["Developer reviews exact diff"]
 ```
 
-These paths describe the planned implementation; they have not been created yet.
+Verification establishes evidence for the tested fixture and selected suite. It does not establish that every production condition has been covered. Developer approval records a decision; it does not imply that a patch has been merged or deployed.
 
-## Quality bar
+## Hackathon demonstration
 
-- Every conclusion links to concrete log, trace, code or test evidence.
-- A report exposes uncertainty and stops when evidence is insufficient.
-- Reproduction and verification use the same pinned commit and controlled fixture.
-- Tests run in a container with no production credentials or write access.
-- Applying a patch or opening a PR requires an explicit developer action.
-- Investigation state is durable so a failed worker can resume or be retried safely.
+The MVP targets a small e-commerce application with **User**, **Order**, and **Payment** services. Requests carry shared trace context so an incident can be followed across service boundaries.
 
-## Build stages
+The primary scenario introduces an **idempotency regression**: repeating a checkout request with the same key creates a duplicate charge. FaultLens is intended to connect the failure to payment-service telemetry and a relevant code change, reproduce it, propose a correction, and verify the result.
 
-1. Implement a deterministic three-service demo and one failing checkout test.
-2. Instrument requests with a shared trace ID and ingest signals into FastAPI.
-3. Add the investigation graph and evidence-backed report.
-4. Add a constrained Docker runner, baseline reproduction and patch verification.
-5. Build the dashboard, developer review gate and two more failure fixtures.
+| Planned scenario | Observed symptom | Investigation focus |
+| :--- | :--- | :--- |
+| **Idempotency regression** | Retried checkout creates duplicate charges | Payment handling, recent changes, and a repeat-request test |
+| **Payment timeout** | Checkout fails while awaiting payment | Cross-service timing and upstream timeout behavior |
+| **Response schema mismatch** | Order service returns HTTP 500 | Incompatible payment response and contract validation |
 
-The precise endpoints, state transitions and test gates are documented in [docs/](docs/). Contributions should begin with one vertical slice that can be run locally and observed end to end.
+**Demo acceptance:** trigger a failure → open its incident → inspect real telemetry and code evidence → observe baseline failure → inspect the proposed diff → observe verification results → record a developer decision.
+
+## Technology choices
+
+| Layer | Proposed MVP technology | Role |
+| :--- | :--- | :--- |
+| Frontend | Next.js · React · Tailwind CSS | Incident dashboard and review experience |
+| Backend | Python · FastAPI | Incident APIs and report access |
+| Orchestration | LangGraph | Stateful investigation workflow |
+| LLM integration | Gemini or OpenAI adapter | Structured hypotheses and patch generation |
+| Database | PostgreSQL | Durable state, metadata, and audit records |
+| Background work | Redis | Investigation job queue |
+| Instrumentation | OpenTelemetry | Distributed trace context and telemetry |
+| Observability | Loki · Jaeger | Log retrieval and trace inspection |
+| Execution | Docker | Reproducible test environments |
+| Repository integration | GitHub | Source revision context and future PR workflow |
+
+Prometheus, Grafana, and pgvector are planned extensions. The first implementation focuses on one known repository and a complete investigation path.
+
+## Repository guide
+
+### Available documentation
+
+| Document | Contents |
+| :--- | :--- |
+| [System architecture](docs/ARCHITECTURE.md) | Components, agent state, lifecycle, data model, evidence gates, and execution boundaries |
+| [API and event contracts](docs/CONTRACTS.md) | Proposed endpoints, incident payloads, reports, internal events, runner inputs, and review semantics |
+| [Hackathon MVP plan](docs/MVP.md) | Build sequence, failure fixtures, demo script, and acceptance criteria |
+
+### Planned implementation layout
+
+The following directories describe the intended code organization and are not yet implemented.
+
+| Path | Purpose |
+| :--- | :--- |
+| `apps/web/` | Next.js dashboard |
+| `services/api/` | FastAPI routes and persistence |
+| `services/worker/` | LangGraph nodes and investigation tools |
+| `services/demo/{user,order,payment}/` | Instrumented demo services and failure fixtures |
+| `packages/contracts/` | Shared schemas and typed API client |
+| `infra/` | Local infrastructure and Compose configuration |
+| `tests/e2e/` | Incident-to-verification acceptance checks |
+| `docs/` | Architecture, contracts, and implementation plan |
+
+## Implementation roadmap
+
+| Milestone | Deliverable | Completion criterion |
+| :--- | :--- | :--- |
+| **Foundation** | Three demo services and a deterministic failure fixture | Clean and broken behavior can be reproduced |
+| **Observability** | Trace propagation, structured logs, and incident intake | One incident links evidence across services |
+| **Investigation** | Agent workflow and repository analysis | Findings reference actual telemetry and a pinned commit |
+| **Verification** | Isolated runner and patch evaluation | Baseline failure and patched results are recorded |
+| **Developer experience** | Dashboard, reports, and review controls | A developer can inspect and decide on the exact diff |
+| **Expansion** | Additional fixtures and integrations | New scenarios meet the same evidence requirements |
+
+See the [MVP build plan](docs/MVP.md) for the proposed 24–48-hour schedule.
+
+## Engineering principles
+
+- **Evidence-backed findings:** claims cite actual telemetry, code, or execution artifacts.
+- **Explicit uncertainty:** unsupported hypotheses and incomplete runs remain visible.
+- **Reproducible execution:** baseline and patched tests share a pinned revision and controlled fixture.
+- **Bounded autonomy:** tools, paths, commands, retries, and execution budgets are constrained.
+- **Developer authority:** code application and future PR creation require an explicit developer action.
+- **Durable progress:** checkpoints and review events preserve the investigation history.
+
+## Contributing
+
+Start with the [architecture](docs/ARCHITECTURE.md) and [MVP acceptance criteria](docs/MVP.md). Contributions should identify the incident workflow they improve, describe the observable behavior, and include relevant validation.
+
+The first implementation priority is the idempotency failure scenario from request to verification report. Keep interface changes aligned with the [proposed contracts](docs/CONTRACTS.md), and update documentation when implementation decisions change.
