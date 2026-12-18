@@ -1,27 +1,215 @@
 'use client';
+
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, ArrowUpRight, BookOpen, Boxes, ChevronDown, Command, FlaskConical, GitBranch, LayoutDashboard, Menu, Search, Settings2, ShieldCheck, Sparkles, Terminal, X } from 'lucide-react';
+import { Activity, ArrowUpRight, Search, Menu, X, ChevronDown, Globe2, Bell } from 'lucide-react';
 import { useApp } from './providers';
-import { Modal, Severity } from './ui';
-const nav=[{href:'/',label:'Overview',icon:LayoutDashboard},{href:'/incidents',label:'Incidents',icon:Activity},{href:'/investigations',label:'Investigations',icon:FlaskConical},{href:'/services',label:'Services',icon:Boxes}];
-export function Shell({children}:{children:React.ReactNode}){
- const pathname=usePathname();const router=useRouter();const {api,config,environment,setEnvironment}=useApp();const [mobile,setMobile]=useState(false);const [searchOpen,setSearchOpen]=useState(false);const [search,setSearch]=useState('');
- const query=useQuery({queryKey:['incidents'],queryFn:({signal})=>api.listIncidents(signal),refetchInterval:config.mode==='demo'?3000:5000});
- useEffect(()=>{const listener=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();setSearchOpen(v=>!v);}};document.addEventListener('keydown',listener);return()=>document.removeEventListener('keydown',listener);},[]);
- const count=query.data?.filter(i=>i.status!=='resolved').length;
- const results=(query.data??[]).filter(i=>`${i.display_id} ${i.summary} ${i.service}`.toLowerCase().includes(search.toLowerCase())).slice(0,5);
- return <div className="app-shell"><a href="#main" className="skip-link">Skip to content</a>{mobile&&<button className="sidebar-backdrop" aria-label="Close navigation" onClick={()=>setMobile(false)}/>}
- <aside className={`sidebar ${mobile?'is-open':''}`}><Link href="/" className="brand" onClick={()=>setMobile(false)}><span className="brand-mark"><Activity size={23}/></span>faultlens<span className="brand-period">.</span></Link><button className="icon-button mobile-close" aria-label="Close navigation" onClick={()=>setMobile(false)}><X size={20}/></button>
- <div className="workspace-select"><span className="workspace-avatar">F</span><div><strong>FaultLens workspace</strong><span>{config.mode==='demo'?'Interactive demo':'Connected workspace'}</span></div><ChevronDown size={14}/></div>
- <div className="nav-label">WORKSPACE</div><nav aria-label="Main navigation">{nav.map(n=><Link key={n.href} href={n.href} onClick={()=>setMobile(false)} className={`nav-item ${pathname===n.href||(n.href==='/incidents'&&pathname.startsWith('/incidents/'))?'active':''}`} aria-current={pathname===n.href?'page':undefined}><n.icon size={18}/><span>{n.label}</span>{n.href==='/incidents'&&count!==undefined&&<span className="nav-count">{count}</span>}</Link>)}</nav>
- <div className="nav-label second-label">CONFIGURATION</div><Link href="/settings" className={`nav-item ${pathname==='/settings'?'active':''}`} onClick={()=>setMobile(false)}><Settings2 size={18}/><span>Connections</span></Link><a href="https://github.com/arpitkjaiswal/FaultLens/tree/main/docs" target="_blank" rel="noreferrer" className="nav-item"><BookOpen size={18}/><span>Documentation</span><ArrowUpRight size={14}/></a>
- <div className="sidebar-bottom"><div className="agent-card"><div className="agent-card-icon"><Sparkles size={17}/></div><strong>Every claim. Every source.</strong><p>An evidence trail from the first signal to the final review.</p><Link href="/investigations">Explore investigations <ArrowUpRight size={14}/></Link></div><div className="sidebar-footer"><span className="avatar">FL</span><div><strong>Engineering workspace</strong><small>{config.mode==='demo'?'Demo · local fixtures':'HTTP API · configured'}</small></div><ShieldCheck size={17}/></div></div></aside>
- <div className="workspace"><header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={()=>setMobile(true)}><Menu size={20}/></button><span className="breadcrumb-root">Workspace</span><span className="slash">/</span><strong>{pathname==='/'?'Overview':pathname.startsWith('/incidents/')?'Incident detail':pathname.slice(1).charAt(0).toUpperCase()+pathname.slice(2)}</strong></div><div className="topbar-actions"><button className="search-trigger" onClick={()=>setSearchOpen(true)} aria-label="Search workspace"><Search size={16}/><span>Search anything…</span><kbd>⌘ K</kbd></button><label className="environment-select"><span className="green-dot"/><select aria-label="Environment" value={environment} onChange={e=>setEnvironment(e.target.value)}><option value="all">All environments</option><option value="lab">Checkout lab</option><option value="production">Production</option><option value="staging">Staging</option><option value="ci">CI</option></select></label><span className="topbar-divider"/><span className="avatar small" title="Engineering workspace">FL</span></div></header>
- <div className={`mode-strip ${config.mode==='http'?'http':''}`}><span><Terminal size={13}/>{config.mode==='demo'?<><strong>DEMO WORKSPACE</strong><span className="mode-description">Sample incidents · simulated investigations · no production changes</span></>:<><strong>HTTP MODE</strong><span className="mode-description">Data comes from your configured backend</span></>}</span><Link href="/settings">{config.mode==='demo'?'Connect a backend':'Connection settings'}<ArrowUpRight size={13}/></Link></div>
- <main id="main" className="main-content">{children}</main><footer className="workspace-footer"><span><GitBranch size={12}/> FaultLens / incident intelligence</span><span>Built for the evidence.</span></footer></div>
- <Modal open={searchOpen} onClose={()=>setSearchOpen(false)} title="Search your workspace"><div className="command-input"><Search size={19}/><input autoFocus aria-label="Search incidents" placeholder="Search incidents, services, or IDs…" value={search} onChange={e=>setSearch(e.target.value)}/><Command size={16}/></div><div className="search-results">{results.map(i=><button key={i.id} onClick={()=>{setSearchOpen(false);router.push(`/incidents/${i.id}`);}}><Activity size={18}/><div><strong>{i.summary}</strong><small>{i.display_id} · {i.service}</small></div><Severity value={i.severity}/></button>)}{!results.length&&<p className="muted">No matching incidents.</p>}</div></Modal>
- </div>;
+import { Intro } from './intro';
+import { Modal, Severity, Status } from './ui';
+
+const nav = [
+  { href: '/#workspace', label: 'Workspace' },
+  { href: '/incidents', label: 'Incidents' },
+  { href: '/investigations', label: 'Investigations' },
+  { href: '/services', label: 'Services' },
+];
+
+export function Shell({ children }: { children: React.ReactNode }) {
+  const path = usePathname();
+  const router = useRouter();
+  const { api, config, environment, setEnvironment } = useApp();
+  const [mobile, setMobile] = useState(false);
+  const [dialog, setDialog] = useState<'search' | 'alerts' | null>(null);
+  const [search, setSearch] = useState('');
+  const demo = config.mode === 'demo';
+  const query = useQuery({
+    queryKey: ['incidents'],
+    queryFn: ({ signal }) => api.listIncidents(signal),
+    refetchInterval: demo ? 3000 : 5000,
+  });
+  useEffect(() => {
+    function listener(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setDialog((current) => (current === 'search' ? null : 'search'));
+      }
+      if (e.key === 'Escape') setMobile(false);
+    }
+    document.addEventListener('keydown', listener);
+    return () => document.removeEventListener('keydown', listener);
+  }, []);
+  const incidents = (query.data ?? []).filter((i) => environment === 'all' || i.environment === environment);
+  const attention = incidents.filter((i) =>
+    ['detected', 'awaiting_review', 'needs_review'].includes(i.status),
+  );
+  const results =
+    dialog === 'alerts'
+      ? attention
+      : incidents
+          .filter((i) =>
+            `${i.display_id} ${i.summary} ${i.service}`.toLowerCase().includes(search.toLowerCase()),
+          )
+          .slice(0, 8);
+  const close = () => setMobile(false);
+  return (
+    <>
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
+      <header className="masthead">
+        <Link className="brand" href="/" aria-label="FaultLens home" onClick={close}>
+          <span className="brand-mark" />
+          <span>
+            Fault<b>Lens</b>
+            <small>Failure to verified fix</small>
+          </span>
+        </Link>
+        <nav className={mobile ? 'navigation open' : 'navigation'} aria-label="Main navigation" id="nav">
+          <div>
+            {nav.map((n) => (
+              <Link
+                href={n.href}
+                key={n.href}
+                onClick={close}
+                aria-current={
+                  path === n.href || (n.href === '/incidents' && path.startsWith('/incidents/'))
+                    ? 'page'
+                    : undefined
+                }
+              >
+                {n.label}
+              </Link>
+            ))}
+          </div>
+          <div>
+            <a
+              href="https://github.com/arpitkjaiswal/FaultLens/tree/main/docs"
+              target="_blank"
+              rel="noreferrer"
+              onClick={close}
+            >
+              Docs
+            </a>
+            <Link href="/settings" onClick={close} aria-current={path === '/settings' ? 'page' : undefined}>
+              Connections
+            </Link>
+          </div>
+        </nav>
+        <button
+          className="icon-button mobile-menu"
+          aria-controls="nav"
+          aria-expanded={mobile}
+          aria-label={mobile ? 'Close navigation' : 'Open navigation'}
+          onClick={() => setMobile(!mobile)}
+        >
+          {mobile ? <X /> : <Menu />}
+        </button>
+      </header>
+      {mobile && <button className="nav-backdrop" aria-label="Dismiss menu" onClick={close} />}
+      <main id="main">
+        {path === '/' && <Intro />}
+        <div className="workspace-content" id="workspace" tabIndex={-1}>
+          <div className="tools">
+            <Link className="connection" href="/settings">
+              <i className={demo || query.error || query.isPending ? 'attention' : ''} />
+              {demo
+                ? 'Demo · simulated data'
+                : query.error
+                  ? 'API offline'
+                  : query.isPending
+                    ? 'Connecting'
+                    : 'API connected'}
+            </Link>
+            <label className="environment-select">
+              <Globe2 size={14} />
+              <select
+                aria-label="Environment"
+                value={environment}
+                onChange={(e) => setEnvironment(e.target.value)}
+              >
+                <option value="all">All environments</option>
+                <option value="lab">Checkout lab</option>
+                <option value="production">Production</option>
+                <option value="staging">Staging</option>
+                <option value="ci">CI</option>
+              </select>
+              <ChevronDown size={13} />
+            </label>
+            <button
+              className="search-trigger"
+              aria-label="Search workspace"
+              onClick={() => setDialog('search')}
+            >
+              <Search size={15} />
+              <span>Search incidents</span>
+              <kbd>⌘ K</kbd>
+            </button>
+            <button
+              className="icon-button alerts"
+              aria-label="Incidents needing attention"
+              onClick={() => setDialog('alerts')}
+            >
+              <Bell size={17} />
+              {attention.length > 0 && <i />}
+            </button>
+          </div>
+          {children}
+        </div>
+      </main>
+      <footer className="site-foot">
+        <Link href="/">
+          Fault<b>Lens</b>
+        </Link>
+        <span>Incident investigation workspace</span>
+        <a href="https://github.com/arpitkjaiswal/FaultLens" target="_blank" rel="noreferrer">
+          GitHub <ArrowUpRight size={14} />
+        </a>
+      </footer>
+      <Modal
+        open={dialog !== null}
+        onClose={() => setDialog(null)}
+        title={dialog === 'alerts' ? 'Needs attention' : 'Search incidents'}
+      >
+        {dialog === 'search' && (
+          <div className="command-input">
+            <Search size={18} />
+            <input
+              autoFocus
+              aria-label="Search incidents"
+              placeholder="Search by title, ID or service"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        )}
+        <div className="search-results">
+          {results.map((i) => (
+            <button
+              key={i.id}
+              onClick={() => {
+                setDialog(null);
+                router.push('/incidents/' + encodeURIComponent(i.id));
+              }}
+            >
+              <Activity size={17} />
+              <div>
+                <strong>{i.summary}</strong>
+                <small>
+                  {i.display_id} · {i.service}
+                </small>
+              </div>
+              {dialog === 'alerts' ? <Status status={i.status} /> : <Severity value={i.severity} />}
+            </button>
+          ))}
+          {!results.length && (
+            <p className="muted">
+              {dialog === 'alerts' ? 'No incidents need attention.' : 'No matching incidents.'}
+            </p>
+          )}
+        </div>
+      </Modal>
+    </>
+  );
 }

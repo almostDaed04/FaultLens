@@ -4,7 +4,7 @@
 
 Install the prerequisites and run the [quick start](../README.md#quick-start). Use the default local runner for a demo without a container daemon or model credentials. Set `FAULTLENS_DB` to a new file path before launching to start with an empty incident history. Each trigger creates its own checkout deployment, so there is no manual reset between incidents.
 
-Open [the dashboard](http://127.0.0.1:3000). **HTTP MODE** and **Checkout lab** should appear. If the browser remembers a previous workspace, select **Connections → HTTP** and save `http://127.0.0.1:8000/api/v1`. The [health endpoint](http://127.0.0.1:8000/api/v1/health) identifies the runner and whether model credentials were configured.
+Open [FaultLens](http://127.0.0.1:3000) and select **Open workspace**. Check for **API connected** and **Checkout lab**. The [direct workspace link](http://127.0.0.1:3000/#workspace) skips the introduction. If the browser remembers a previous workspace, select **Connections → HTTP** and save `http://127.0.0.1:8000/api/v1`. The [health endpoint](http://127.0.0.1:8000/api/v1/health) identifies the runner and whether model credentials were configured.
 
 ## Live walkthrough
 

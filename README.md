@@ -15,6 +15,8 @@ Trigger a checkout failure, trace it across three services and inspect the teste
 
 [Quick start](#quick-start) · [Architecture](docs/ARCHITECTURE.md) · [API Reference](docs/CONTRACTS.md) · [Demo Guide](docs/MVP.md) · [Frontend integration](docs/FRONTEND_API.md)
 
+![FaultLens opening screen with the Open workspace button and a six-stage investigation guide](docs/faultlens.webp)
+
 </div>
 
 ---
@@ -34,7 +36,7 @@ npm run dev
 
 On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\Scripts\python.exe` for the pip command. The launcher starts both servers on loopback.
 
-Open **[FaultLens](http://127.0.0.1:3000)** and choose **Checkout lab → Duplicate charge → Trigger failure**. The dashboard opens the new incident automatically. Inspect **Evidence**, **Trace waterfall** and **Patch & verification**, then approve or reject the exact diff.
+Open **[FaultLens](http://127.0.0.1:3000)** and select **Open workspace**. In **Checkout lab**, choose **Duplicate charge** and click **Trigger failure**. To skip the introduction, bookmark the [workspace](http://127.0.0.1:3000/#workspace). The dashboard opens the new incident automatically. Inspect **Evidence**, **Trace waterfall** and **Patch & verification**, then approve or reject the exact diff.
 
 If a previous session saved a demo connection, open **Connections** and select **HTTP** with `http://127.0.0.1:8000/api/v1`. [API health](http://127.0.0.1:8000/api/v1/health) and [interactive API docs](http://127.0.0.1:8000/docs) are available while the backend is running.
 
