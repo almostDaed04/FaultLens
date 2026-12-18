@@ -1,6 +1,6 @@
-# System architecture
+# Production architecture proposal
 
-This document describes the proposed backend and execution architecture for FaultLens. The repository now includes an implemented Next.js frontend in `apps/web`, with explicit demo mode and a typed HTTP adapter. The backend, agents, telemetry pipeline and runner remain unimplemented. See the [README system design](../README.md#system-design) for the component overview and the [frontend integration guide](FRONTEND_API.md) for the current UI contract.
+The [working local system](../README.md#system-design) uses a FastAPI process, a LangGraph worker thread, SQLite and an isolated checkout fixture. The sections below describe a future production deployment. PostgreSQL, distributed jobs, external observability stores, user authentication and production repository access remain future work. The local runner supports trusted Python processes or Docker.
 
 ## Design principles
 

@@ -1,5 +1,21 @@
 {
-  "name": "faultlens", "private": true, "workspaces": ["apps/web"],
-  "scripts": {"dev":"npm run dev -w @faultlens/web", "build":"npm run build -w @faultlens/web", "start":"npm run start -w @faultlens/web", "lint":"npm run lint -w @faultlens/web", "typecheck":"npm run typecheck -w @faultlens/web", "test":"npm run test -w @faultlens/web", "test:e2e":"npm run test:e2e -w @faultlens/web"},
-  "engines": {"node": ">=22.0.0"}
+  "name": "faultlens",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build -w @faultlens/web",
+    "start": "npm run start -w @faultlens/web",
+    "lint": "npm run lint -w @faultlens/web",
+    "typecheck": "npm run typecheck -w @faultlens/web",
+    "test": "npm run test -w @faultlens/web",
+    "test:e2e": "npm run test:e2e -w @faultlens/web",
+    "dev:demo": "node scripts/dev.mjs --demo",
+    "dev:web": "npm run dev -w @faultlens/web"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
 }

@@ -1,42 +1,36 @@
-# API and event contracts (proposed)
+# Checkout lab API
 
-These contracts describe the proposed backend; this repository does not yet implement these endpoints. An HTTP client is implemented in `apps/web`. Its executable [Zod schemas](../apps/web/src/lib/api/schema.ts) and [integration guide](FRONTEND_API.md) define the payloads the current dashboard accepts.
+The [FastAPI implementation](../services/api/main.py) serves JSON at `http://127.0.0.1:8000/api/v1`. Browse interactive requests at [Swagger UI](http://127.0.0.1:8000/docs). The [frontend schemas](../apps/web/src/lib/api/schema.ts) define the fields consumed by the dashboard.
 
-The API returns JSON. UUIDs are the proposed backend identifier format; the frontend accepts opaque string IDs. Timestamps are UTC ISO 8601. Incident and investigation resources have a lifecycle `status`; reports instead have a verification `verdict` and a separate `review.decision`. Breaking changes require a versioned API.
+## Operations
 
-## Control plane
-
-| Method | Path | Purpose |
+| Method | Relative path | Result |
 | --- | --- | --- |
-| `POST` | `/api/v1/incidents` | Ingest a demo alert or failing checkout event; deduplicate by fingerprint and time window |
-| `GET` | `/api/v1/incidents` | List incidents with status, severity, service and time filters |
-| `GET` | `/api/v1/incidents/{id}` | Get summary, correlation IDs and latest run |
-| `POST` | `/api/v1/incidents/{id}/investigations` | Queue one investigation for a pinned repository revision |
-| `GET` | `/api/v1/investigations/{run_id}` | Read state, checkpoints and bounded progress |
-| `GET` | `/api/v1/investigations/{run_id}/report` | Read evidence, hypothesis, patch and test gates |
-| `POST` | `/api/v1/patches/{patch_id}/reviews` | Record authenticated approve/reject decision |
+| GET | `/health` | Runner identity, model configuration flag and lab capability |
+| POST | `/incidents` | Execute one allowlisted checkout scenario and return a new incident with HTTP 201 |
+| GET | `/incidents` | Latest first, optional integer `limit` from 1 to 100 and optional `cursor` from the preceding page |
+| GET | `/incidents/{id}` | Current status, trace ID, pinned fixture revision and latest run ID |
+| POST | `/incidents/{id}/investigations` | Queue a fresh investigation at the incident revision and return HTTP 202 with `{ "id": "run-id" }` |
+| GET | `/investigations/{run_id}` | Current step and progress |
+| GET | `/investigations/{run_id}/report` | Evidence, patch, verification, limitations and decision. Returns 409 while work is in progress. |
+| POST | `/patches/{patch_id}/reviews` | Record a decision and return HTTP 201 with the decision and `created_at` |
 
-The frontend list adapter sends `limit=100` and an optional `cursor`, and expects `{ "items": Incident[], "next_cursor": string | null }` (`next_cursor` may be omitted at the end). It follows pages itself; current UI filters operate on the returned collection. Server-side filters in the table are planned extensions.
+The lab accepts requests from loopback, with browser origins restricted to the local web and API ports. There is no user authentication. The server rejects unexpected body fields. The client cannot supply code, image names, paths, clone URLs or commands.
 
-`POST` calls accept an `Idempotency-Key` header. Intake returns `201` for a new incident or `200` for a deduplicated one. Investigation creation returns `202` with a run ID. Review requires a known patch version/digest so a stale UI cannot approve a replaced diff. Approve records a decision only. Authorization is scoped to repository and incident.
+## Run a checkout
 
-### Incident intake example
-
-```json
-{
-  "source": "demo-checkout",
-  "fingerprint": "checkout:payment:duplicate-charge",
-  "service": "order",
-  "severity": "high",
-  "observed_at": "2026-12-13T15:00:00Z",
-  "trace_id": "8f59bde129c04d1a9ca50ea6dc993ec3",
-  "summary": "Checkout retry created a duplicate payment",
-  "repository": {"owner": "example", "name": "checkout-demo", "commit_sha": "0123456789abcdef0123456789abcdef01234567"},
-  "labels": {"environment": "demo", "scenario": "idempotency"}
-}
+```bash
+curl -sS http://127.0.0.1:8000/api/v1/incidents \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: checkout-retry-01' \
+  -d '{"scenario":"retry","auto_investigate":true}'
 ```
 
-Do not accept arbitrary clone URLs, shell commands or container images in incident intake. Resolve an allowlisted repository and fixture server-side.
+Valid scenarios are `retry`, `timeout` and `schema`. Automatic investigation defaults to true. With a manual trigger, start the run by posting `{ "repository_revision": "<incident.repository.commit_sha>" }` to the investigation endpoint.
+
+All POST operations require an `Idempotency-Key` of 1–128 characters. Use a fresh key for each intended action. Reusing the key and payload returns the original stored response. A different request with the same key returns 409. Retrying checkout may re-exercise the disposable fixture, but only one incident and initial run are stored per key. There is no deduplication across distinct keys.
+
+The list response contains `items` and a nullable `next_cursor`. For a subsequent page, pass the returned cursor unchanged. The dashboard filters the loaded results locally.
 
 ### Investigation response example
 
@@ -78,7 +72,7 @@ Public incident/investigation status values are `detected`, `investigating`, `re
   "root_cause": {
     "claim": "The payment handler stopped reusing a previous charge for a repeated idempotency key.",
     "status": "supported_by_reproduction",
-    "evidence_ids": ["ev-trace-1", "ev-log-2", "ev-code-3", "ev-test-4"]
+    "evidence_ids": ["ev-log-2"]
   },
   "evidence": [
     {
@@ -86,7 +80,7 @@ Public incident/investigation status values are `detected`, `investigating`, `re
       "kind": "log",
       "service": "payment",
       "trace_id": "8f59bde129c04d1a9ca50ea6dc993ec3",
-      "locator": "loki://demo/payment/record-id",
+      "locator": "trace:8f59bde129c04d1a9ca50ea6dc993ec3/log/2",
       "observed_at": "2026-12-13T15:00:00Z",
       "excerpt": "duplicate payment for checkout key",
       "digest": "sha256:<artifact-hash>"
@@ -96,7 +90,7 @@ Public incident/investigation status values are `detected`, `investigating`, `re
     "id": "f2932745-4a59-4bd6-b8e0-a5487b2dac86",
     "base_sha": "0123456789abcdef0123456789abcdef01234567",
     "diff_digest": "sha256:<diff-hash>",
-    "changed_paths": ["services/demo/payment/handler.py"],
+    "changed_paths": ["payment.py"],
     "unified_diff": "<reviewable diff>"
   },
   "verification": {
@@ -113,25 +107,7 @@ Public incident/investigation status values are `detected`, `investigating`, `re
 
 Example values are illustrative; locators and hashes must come from real runs. Valid verdicts: `unverified`, `needs_review`, `verified_for_fixture`. Never infer `verified_for_fixture` from a model response.
 
-## Internal events
-
-```text
-IncidentDetected {event_id, incident_id, fingerprint, trace_id, observed_at}
-InvestigationQueued {event_id, run_id, incident_id, repository_revision}
-StepCompleted {event_id, run_id, step, artifact_ids[], completed_at}
-InvestigationFinished {event_id, run_id, verdict, report_id}
-ReviewRecorded {event_id, patch_id, diff_digest, actor, decision, created_at}
-```
-
-Commit state and an outbox event in the same database transaction, then let a dispatcher publish the event and retry failed deliveries. Merely writing state before publishing leaves a crash window between the two operations. Consumers deduplicate by `event_id` and enforce valid state transitions. Avoid using Redis messages as the only record of progress.
-
-## Telemetry correlation
-
-Every demo request propagates W3C trace context. JSON log fields: `timestamp`, `service`, `environment`, `trace_id`, `span_id`, `request_id`, `level`, `event`, `error_type`. Do not log card data, access tokens, raw customer details or entire request bodies. The report references stable telemetry locators and includes a digest of relevant excerpts.
-
-## Runner contract
-
-Input is a server-resolved `fixture_id`, `repository_revision`, `command_id`, optional validated unified diff, and limits. Output is `exit_code`, `matched_expected_failure`, test counts, elapsed time, sanitized stdout/stderr digest and artifact locations. The API never accepts a client-provided shell command. Apply the patch in a disposable worktree. Run baseline and patched checks in separate clean containers at the same pinned base commit.
+The abbreviated example illustrates the response schema. A complete lab report includes measured `spans`, the deployed Git change, captured service logs and test output. `image_digest` holds the resolved Docker image ID in Docker mode or a `local-python:<version>` execution label in local mode. The example hashes are placeholders.
 
 ## Review contract
 
@@ -143,4 +119,4 @@ Input is a server-resolved `fixture_id`, `repository_revision`, `command_id`, op
 }
 ```
 
-Reject stale digests with `409 Conflict`. A review event is append-only. The UI must show the exact diff and all failed or skipped gates before enabling approval.
+The comment must contain 8 to 2,000 characters after trimming. A stale digest, an outdated run or an already reviewed patch returns 409. Approval also requires the same pinned base SHA and all verification gates. Approval closes the lab incident. Rejection leaves it in `needs_review`. Neither decision changes the application source or triggers deployment.

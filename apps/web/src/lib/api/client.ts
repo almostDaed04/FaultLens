@@ -2,7 +2,13 @@ import { z } from 'zod';
 import { incidentSchema, reportSchema, reviewInputSchema, reviewResultSchema, runSchema, type Incident, type Investigation, type Report, type ReviewInput, type ReviewResult } from './schema';
 
 /** UI depends only on this port. Implement it for REST, GraphQL, or an SDK. */
+export type Scenario = 'retry' | 'timeout' | 'schema';
+const labSchema = z.object({
+  checkout_lab:z.literal(true), runner:z.enum(['local','docker']), model_configured:z.boolean()
+});
 export interface FaultLensApi {
+  labInfo?(signal?:AbortSignal):Promise<z.infer<typeof labSchema>>;
+  triggerCheckout?(scenario:Scenario,key:string,auto:boolean):Promise<Incident>;
   listIncidents(signal?:AbortSignal):Promise<Incident[]>;
   getIncident(id:string,signal?:AbortSignal):Promise<Incident>;
   getInvestigation(id:string,signal?:AbortSignal):Promise<Investigation>;
@@ -47,6 +53,11 @@ export function createHttpApi(options:HttpOptions):FaultLensApi{
     return parsed.data;
   }
   return {
+    labInfo:signal=>request('/health',labSchema,{signal}),
+    triggerCheckout:(scenario,key,auto)=>request('/incidents',incidentSchema,{
+      method:'POST',headers:{'Idempotency-Key':key},
+      body:JSON.stringify({scenario,auto_investigate:auto})
+    }),
     async listIncidents(signal){
       // Cursor pagination is resolved here; components see a complete, validated collection.
       const all:Incident[]=[];let cursor:string|undefined;const seen=new Set<string>();

@@ -1,14 +1,7 @@
-# FaultLens frontend
+# FaultLens dashboard
 
-A Next.js 16, React 19 and TypeScript incident investigation workspace with a dark operations dashboard, searchable incidents, evidence and trace views, patch diffs, verification gates, review controls and a demo mode. It is stored under `apps/web` in the main FaultLens repository.
+Follow the [repository setup](../../README.md#quick-start) to run Next.js and FastAPI together. The default HTTP adapter connects to `http://127.0.0.1:8000/api/v1`.
 
-From the repository root:
+For another backend, run `npm run dev:web` at the repository root and configure **Connections**. Use `npm run dev:demo` for browser-only illustrative data. Saved browser settings override these defaults. See [frontend integration](../../docs/FRONTEND_API.md).
 
-```bash
-npm ci
-npm run dev
-```
-
-Open http://localhost:3000. The demo mode uses labeled illustrative fixtures and stores simulated reviews in the browser. Connect a real backend from **Connections**, or copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_MODE=http` and `NEXT_PUBLIC_API_BASE_URL`. See [the integration guide](../../docs/FRONTEND_API.md) for exact payloads and backend responsibilities.
-
-Run `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` before release. No actual production investigation occurs until a compatible backend is connected.
+Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` from the repository root. With the backend dependencies installed, run `npx playwright install chromium` and `npm run test:e2e` to exercise all three checkout scenarios in Chromium.

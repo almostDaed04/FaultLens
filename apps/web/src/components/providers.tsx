@@ -3,7 +3,7 @@ import {createContext,useCallback,useContext,useEffect,useMemo,useState,useSyncE
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {createHttpApi,normalizeBaseUrl,type ConnectionConfig,type FaultLensApi} from '@/lib/api/client';
 import {createDemoApi} from '@/lib/demo/adapter';
-const defaults:ConnectionConfig={mode:process.env.NEXT_PUBLIC_API_MODE==='http'?'http':'demo',baseUrl:process.env.NEXT_PUBLIC_API_BASE_URL||'http://localhost:8000/api/v1',credentials:['include','omit'].includes(process.env.NEXT_PUBLIC_API_CREDENTIALS??'')?process.env.NEXT_PUBLIC_API_CREDENTIALS as RequestCredentials:'same-origin'};
+const defaults:ConnectionConfig={mode:process.env.NEXT_PUBLIC_API_MODE==='demo'?'demo':'http',baseUrl:process.env.NEXT_PUBLIC_API_BASE_URL||'http://127.0.0.1:8000/api/v1',credentials:['include','omit'].includes(process.env.NEXT_PUBLIC_API_CREDENTIALS??'')?process.env.NEXT_PUBLIC_API_CREDENTIALS as RequestCredentials:'same-origin'};
 type Context={api:FaultLensApi;config:ConnectionConfig;setConfig:(c:ConnectionConfig)=>void;environment:string;setEnvironment:(v:string)=>void;notify:(v:string)=>void;resetDemo:()=>void};const AppContext=createContext<Context|null>(null);
 export function useApp(){const c=useContext(AppContext);if(!c)throw Error('Provider missing');return c;}
 const subscribe=()=>()=>{};
