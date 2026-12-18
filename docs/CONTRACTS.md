@@ -1,6 +1,8 @@
 # API and event contracts (proposed)
 
-These contracts guide the implementation; no endpoints are live yet. The API returns JSON. UUIDs identify resources, timestamps are UTC ISO 8601, and each response includes a stable `status` field. Breaking changes require a versioned API.
+These contracts describe the proposed backend; this repository does not yet implement these endpoints. An HTTP client is implemented in `apps/web`. Its executable [Zod schemas](../apps/web/src/lib/api/schema.ts) and [integration guide](FRONTEND_API.md) define the payloads the current dashboard accepts.
+
+The API returns JSON. UUIDs are the proposed backend identifier format; the frontend accepts opaque string IDs. Timestamps are UTC ISO 8601. Incident and investigation resources have a lifecycle `status`; reports instead have a verification `verdict` and a separate `review.decision`. Breaking changes require a versioned API.
 
 ## Control plane
 
@@ -13,6 +15,8 @@ These contracts guide the implementation; no endpoints are live yet. The API ret
 | `GET` | `/api/v1/investigations/{run_id}` | Read state, checkpoints and bounded progress |
 | `GET` | `/api/v1/investigations/{run_id}/report` | Read evidence, hypothesis, patch and test gates |
 | `POST` | `/api/v1/patches/{patch_id}/reviews` | Record authenticated approve/reject decision |
+
+The frontend list adapter sends `limit=100` and an optional `cursor`, and expects `{ "items": Incident[], "next_cursor": string | null }` (`next_cursor` may be omitted at the end). It follows pages itself; current UI filters operate on the returned collection. Server-side filters in the table are planned extensions.
 
 `POST` calls accept an `Idempotency-Key` header. Intake returns `201` for a new incident or `200` for a deduplicated one. Investigation creation returns `202` with a run ID. Review requires a known patch version/digest so a stale UI cannot approve a replaced diff. Approve records a decision only. Authorization is scoped to repository and incident.
 
@@ -44,9 +48,26 @@ Do not accept arbitrary clone URLs, shell commands or container images in incide
   "repository_revision": "0123456789abcdef0123456789abcdef01234567",
   "workflow_version": "mvp-1",
   "current_step": "verify",
-  "updated_at": "2026-12-13T15:03:00Z"
+  "updated_at": "2026-12-13T15:03:00Z",
+  "steps": [
+    {
+      "id": "reproduce",
+      "name": "Reproduce failure",
+      "status": "complete",
+      "detail": "Expected failure reproduced at the pinned revision.",
+      "at": "2026-12-13T15:02:00Z"
+    },
+    {
+      "id": "verify",
+      "name": "Verify patch",
+      "status": "running",
+      "detail": "Running the fixture and regression suite."
+    }
+  ]
 }
 ```
+
+Public incident/investigation status values are `detected`, `investigating`, `reproducing`, `verifying`, `awaiting_review`, `resolved` and `needs_review`. Step statuses are `pending`, `running`, `complete` and `failed`. Internal workflow states must be mapped into this contract. Starting an investigation returns `{ "id": "run-id" }`; recording a review returns `{ "decision": "approve", "created_at": "2026-12-13T15:05:00Z" }` (or `reject`).
 
 ### Report shape
 
@@ -102,7 +123,7 @@ InvestigationFinished {event_id, run_id, verdict, report_id}
 ReviewRecorded {event_id, patch_id, diff_digest, actor, decision, created_at}
 ```
 
-Persist state before publishing a queue event or use an outbox to avoid lost work. Consumers deduplicate by `event_id` and enforce valid state transitions. Avoid using Redis messages as the only record of progress.
+Commit state and an outbox event in the same database transaction, then let a dispatcher publish the event and retry failed deliveries. Merely writing state before publishing leaves a crash window between the two operations. Consumers deduplicate by `event_id` and enforce valid state transitions. Avoid using Redis messages as the only record of progress.
 
 ## Telemetry correlation
 
