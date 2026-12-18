@@ -13,7 +13,7 @@ An agentic investigation platform designed to connect production signals, source
 ![Domain: Developer Tools](https://img.shields.io/badge/domain-developer_tools-0891b2?style=flat-square)
 ![Approach: Evidence First](https://img.shields.io/badge/approach-evidence_first-059669?style=flat-square)
 
-[Architecture](docs/ARCHITECTURE.md) · [API & Event Contracts](docs/CONTRACTS.md) · [MVP Build Plan](docs/MVP.md)
+[Architecture](docs/ARCHITECTURE.md) · [API & Event Contracts](docs/CONTRACTS.md) · [MVP Build Plan](docs/MVP.md) · [Frontend integration](docs/FRONTEND_API.md)
 
 </div>
 
@@ -33,7 +33,7 @@ The intended result is a single incident report that answers four questions:
 - **Does the patch resolve it?** Results from the same fixture after the change, alongside regression tests.
 
 > [!NOTE]
-> **Project status — architecture and MVP planning.** This repository currently contains the system design, proposed contracts, and implementation roadmap. The application, agents, and execution infrastructure have not been implemented. Features below describe the planned platform.
+> **Project status — frontend and architecture.** A working Next.js frontend now lives in `apps/web` with an explicitly labeled illustrative demo mode and a typed HTTP adapter. The backend, agents, observability ingestion and execution infrastructure are still proposed. The demo does not run real investigations or tests.
 
 ## Investigation workflow
 
@@ -170,11 +170,11 @@ Prometheus, Grafana, and pgvector are planned extensions. The first implementati
 
 ### Planned implementation layout
 
-The following directories describe the intended code organization and are not yet implemented.
+The frontend directory below is implemented; the remaining services describe the intended code organization.
 
 | Path | Purpose |
 | :--- | :--- |
-| `apps/web/` | Next.js dashboard |
+| [`apps/web/`](apps/web/) | Implemented Next.js dashboard with demo mode and backend adapter |
 | `services/api/` | FastAPI routes and persistence |
 | `services/worker/` | LangGraph nodes and investigation tools |
 | `services/demo/{user,order,payment}/` | Instrumented demo services and failure fixtures |
@@ -182,6 +182,15 @@ The following directories describe the intended code organization and are not ye
 | `infra/` | Local infrastructure and Compose configuration |
 | `tests/e2e/` | Incident-to-verification acceptance checks |
 | `docs/` | Architecture, contracts, and implementation plan |
+
+## Run the frontend
+
+```bash
+npm ci
+npm run dev
+```
+
+Open `http://localhost:3000`. The UI runs in a clearly labeled demo mode until connected to a backend. Configure the HTTP adapter through **Connections** or `.env.local`; see [frontend integration](docs/FRONTEND_API.md) for the exact payload contract.
 
 ## Implementation roadmap
 
@@ -210,3 +219,4 @@ See the [MVP build plan](docs/MVP.md) for the proposed 24–48-hour schedule.
 Start with the [architecture](docs/ARCHITECTURE.md) and [MVP acceptance criteria](docs/MVP.md). Contributions should identify the incident workflow they improve, describe the observable behavior, and include relevant validation.
 
 The first implementation priority is the idempotency failure scenario from request to verification report. Keep interface changes aligned with the [proposed contracts](docs/CONTRACTS.md), and update documentation when implementation decisions change.
+
