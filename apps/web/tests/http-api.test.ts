@@ -114,3 +114,107 @@ describe('HTTP mutations', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+describe('Extended backend endpoints', () => {
+  it('parses extended health metadata, hypotheses, review events, and trace payloads', async () => {
+    const { api } = setup([
+      json({
+        status: 'ok',
+        version: '2.0.0',
+        checkout_lab: true,
+        runner: 'local',
+        model_configured: false,
+        db_backend: 'sqlite',
+        queue_backend: 'memory',
+        auth_mode: 'local',
+        telemetry: ['local'],
+      }),
+      json({
+        items: [
+          {
+            id: 'hyp-1',
+            claim: 'Idempotency key suffix broke retry reuse.',
+            rank: 1,
+            confidence: 0.9,
+            status: 'verified_for_fixture',
+            supporting_ids: ['ev-1'],
+            counter_ids: [],
+          },
+        ],
+      }),
+      json({
+        items: [
+          {
+            id: 'rev-1',
+            patch_id: 'p-1',
+            run_id: 'r-1',
+            incident_id: 'i-1',
+            actor_id: 'local-user',
+            actor_email: 'local@faultlens.invalid',
+            decision: 'approve',
+            diff_digest: 'sha256:abc',
+            comment: 'Looks solid.',
+            created_at: '2026-12-18T10:00:00Z',
+          },
+        ],
+      }),
+      json({
+        trace_id: 't-1',
+        logs: [{ service: 'order', event: 'timeout' }],
+        spans: [
+          { id: 's-1', name: 'POST /checkout', service: 'order', offset_ms: 0, duration_ms: 120, status: 'error', depth: 0 },
+        ],
+      }),
+    ]);
+
+    const health = await api.labInfo!();
+    expect(health.db_backend).toBe('sqlite');
+    expect(health.version).toBe('2.0.0');
+
+    const hyps = await api.listHypotheses!('r-1');
+    expect(hyps[0].rank).toBe(1);
+
+    const reviews = await api.listReviewEvents!('p-1');
+    expect(reviews[0].decision).toBe('approve');
+
+    const trace = await api.getTrace!('t-1');
+    expect(trace.spans).toHaveLength(1);
+    expect(trace.logs).toHaveLength(1);
+  });
+
+  it('supports login, repositories, audit, and outbox retry', async () => {
+    const { api, fetcher } = setup([
+      json({
+        user: { id: 'u-1', tenant_id: 't-1', email: 'dev@acme.test', role: 'admin' },
+        access_token: 'jwt.token.here',
+        token_type: 'bearer',
+      }),
+      json({
+        id: 'repo-1',
+        owner: 'acme',
+        name: 'api',
+        local_path: '/repos/api',
+        default_branch: 'main',
+        allowed_paths: ['app.py'],
+        created_at: '2026-12-18T10:00:00Z',
+      }, 201),
+      json({ items: [] }),
+      json({ id: 'evt-1', status: 'pending' }),
+    ]);
+
+    const session = await api.login!('dev@acme.test', 'secret');
+    expect(session.access_token).toBe('jwt.token.here');
+
+    const repo = await api.registerRepository!({
+      owner: 'acme',
+      name: 'api',
+      local_path: '/repos/api',
+      allowed_paths: ['app.py'],
+    });
+    expect(repo.owner).toBe('acme');
+
+    expect(await api.listAuditEvents!(25)).toEqual([]);
+    expect(await api.retryOutbox!('evt-1')).toEqual({ id: 'evt-1', status: 'pending' });
+    expect(fetcher.mock.calls[3][0]).toBe('https://api.example.test/api/v1/outbox/evt-1/retry');
+  });
+});

@@ -48,3 +48,33 @@
   .lab-action .button {width: 100%; margin-top: 6px}
   .lab-header span {font-size: 10px}
 }
+
+.hypotheses-panel {margin: 18px 0}
+.hypotheses-panel h2 {display: flex; align-items: center; gap: 8px}
+.hypothesis-list {display: grid; gap: 10px; margin-top: 10px}
+.hypothesis-item {padding: 12px 14px; border: 1px solid #2b3536; border-radius: 8px; background: #141a1c}
+.hypothesis-head {display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap}
+.confidence-pill {margin-left: auto; font: 11px 'JetBrains Mono', monospace; color: var(--mint); opacity: .9}
+.evidence-reason {margin-bottom: 10px; font-size: 12px; color: var(--mint)}
+.review-audit {margin-top: 16px; padding-top: 14px; border-top: 1px solid #2b3536}
+.review-audit h3 {display: flex; align-items: center; gap: 7px; font-size: 13px; margin-bottom: 10px}
+.audit-row {display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #263031; border-radius: 7px; background: #121719; margin-bottom: 8px}
+.audit-row small {color: var(--muted); font: 11px 'JetBrains Mono', monospace}
+.ops-grid {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 18px}
+.ops-grid h2 {display: flex; align-items: center; gap: 8px}
+.kv-list {display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12px; margin-top: 8px}
+.kv-list dt {color: var(--muted)}
+.kv-list dd {font-family: 'JetBrains Mono', monospace; overflow-wrap: anywhere}
+.stack-sm {display: grid; gap: 10px}
+.two-col {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px}
+.mini-tabs {display: flex; gap: 6px; margin: 10px 0}
+.mini-tabs button {padding: 6px 12px; border-radius: 6px; border: 1px solid #303a3b; background: #151b1d; color: var(--muted); font-size: 12px; cursor: pointer}
+.mini-tabs button.active {border-color: #7ebca3; color: var(--mint); background: #20322d}
+.inline-form {display: flex; gap: 8px; margin: 8px 0 12px}
+.inline-form input {flex: 1; background: #12181a; border: 1px solid #303a3b; border-radius: 6px; padding: 8px 10px; color: inherit}
+.compact-list {display: grid; gap: 8px; margin-top: 12px}
+.compact-row {display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border: 1px solid #263031; border-radius: 7px; background: #121719}
+.compact-row small {display: block; color: var(--muted); font: 11px 'JetBrains Mono', monospace; overflow-wrap: anywhere}
+@media (max-width: 980px) {
+  .ops-grid, .two-col {grid-template-columns: 1fr}
+}

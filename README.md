@@ -75,7 +75,7 @@ The [Next.js workspace](apps/web/) uses React, TypeScript, TanStack Query, Zod a
 
 ### 2. How frontend and backend connect
 
-[Providers](apps/web/src/components/providers.tsx) select a [typed adapter](apps/web/src/lib/api/client.ts). In HTTP mode the browser calls the configured API directly, validates the JSON with [Zod schemas](apps/web/src/lib/api/schema.ts) and updates the React Query cache. The incident page polls progress and fetches the report once the run leaves its active states. Failed HTTP requests surface an error. Switching connections clears cached data.
+[Providers](apps/web/src/components/providers.tsx) select a [typed adapter](apps/web/src/lib/api/client.ts). In HTTP mode the browser calls the configurevd API directly, validates the JSON with [Zod schemas](apps/web/src/lib/api/schema.ts) and updates the React Query cache. The incident page polls progress and fetches the report once the run leaves its active states. Failed HTTP requests surface an error. Switching connections clears cached data.
 
 The default URL is `http://127.0.0.1:8000/api/v1`. The dashboard discovers **Checkout lab** through `GET /health`. External backends can omit this extension and implement the six core operations below. For a different payload shape or protocol, implement the `FaultLensApi` interface in a separate adapter. [Connection settings and CORS](docs/FRONTEND_API.md) are documented separately.
 
@@ -149,15 +149,16 @@ Use [the executable schemas](apps/web/src/lib/api/schema.ts) and [frontend integ
 
 ### 5. Agent workflow
 
-The [LangGraph workflow](services/api/workflow.py) persists progress after each step. These six roles run as nodes within a single worker.
+The [LangGraph workflow](services/api/workflow.py) persists progress after each step. These seven nodes run in a single worker (with a bounded retry edge from Reproduction back to Repository on transient mismatch).
 
 | Node | Action | Evidence or output |
 | --- | --- | --- |
-| Monitoring | Check the captured HTTP failure against the selected scenario | Status, signature and trace ID |
-| Investigation | Correlate service logs and spans | Linked entries across all three services |
-| Repository | Recreate the deployment and inspect its parent commit | Revision check and Git diff |
-| Reproduction | Execute the broken checkout in a clean directory | Nonzero exit and matching failure |
-| Fix | Propose the allowed line repair and compute a unified diff | Patch ID, SHA-256 digest and explanation |
+| Monitoring | Check the captured HTTP failure or alert signature | Status, signature and trace ID |
+| Investigation | Correlate service logs and spans (local DB, Loki, Jaeger) | Linked entries across services |
+| Hypothesis | Rank evidence-backed root-cause claims (LLM or local rule) | Ranked `hypotheses` rows with confidence |
+| Repository | Inspect the deployment diff at the pinned SHA | Revision check and Git diff |
+| Reproduction | Execute the broken checkout in a clean directory (1 bounded retry) | Nonzero exit and matching failure |
+| Fix | Propose the allowed repair and compute a unified diff | Patch ID, SHA-256 digest and explanation |
 | Verification | Apply that exact diff and execute the fixture and regression suite | Recorded gates and a bounded verdict |
 
 ### 6. Services and telemetry
@@ -201,6 +202,13 @@ The backend checks the latest run, pending decision, base revision, patch digest
 | Frontend checks | `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` |
 | Browser tests | Run `npx playwright install chromium` once, then `npm run test:e2e` with ports 3000 and 8000 free. |
 
-## Beyond the lab
+## Production stack
 
-The [production architecture proposal](docs/ARCHITECTURE.md) covers authenticated access, PostgreSQL, Redis-backed delivery, OpenTelemetry, Loki, Jaeger, external repository analysis and stronger runner isolation. These are future extensions. Start with the [working API contract](docs/CONTRACTS.md) when integrating another backend.
+In addition to the zero-infra local SQLite workspace (`npm run dev`), the repository includes a full distributed stack via [`docker-compose.yml`](docker-compose.yml):
+
+- **Storage & Queue**: PostgreSQL (`services/migrations/001_initial_postgres.sql`) with a transactional outbox + Redis job queue and standalone `dispatcher` / `worker` processes (`python -m services.api.worker`).
+- **Auth & Security**: Opt-in `FAULTLENS_AUTH_MODE=required` with HS256 JWTs (`POST /auth/logout` revocation), revocable `X-API-Key` credentials, tenant isolation, RBAC (`viewer` / `reviewer` / `admin`), secret redaction, and sliding-window rate limiting.
+- **Telemetry & Integrations**: OTLP/JSON log & trace ingestion, Loki & Jaeger HTTP connectors, Prometheus `/metrics`, SSE incident streams, GitHub webhook HMAC verification with tenant routing, and allowlisted Git repository inspection.
+- Copy [`.env.example`](.env.example) and run `docker compose up --build`.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/CONTRACTS.md`](docs/CONTRACTS.md) for details. Future roadmap items (GitHub PR automation, Grafana dashboards, pgvector retrieval, multi-language runners) remain separate extensions.

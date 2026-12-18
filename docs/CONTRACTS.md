@@ -14,8 +14,26 @@ The [FastAPI implementation](../services/api/main.py) serves JSON at `http://127
 | GET | `/investigations/{run_id}` | Current step and progress |
 | GET | `/investigations/{run_id}/report` | Evidence, patch, verification, limitations and decision. Returns 409 while work is in progress. |
 | POST | `/patches/{patch_id}/reviews` | Record a decision and return HTTP 201 with the decision and `created_at` |
+| GET | `/patches/{patch_id}/reviews` | Append-only review audit trail for the patch |
+| GET | `/patches/{patch_id}/diff` | Plain-text unified diff (`text/x-diff`) |
+| GET | `/investigations/{run_id}/evidence` | Persisted normalized evidence rows for the run |
+| GET | `/investigations/{run_id}/hypotheses` | Ranked hypotheses linked to evidence IDs |
+| GET | `/investigations/{run_id}/executions` | Recorded baseline/patched/regression execution gates |
+| GET | `/incidents/{id}/stream` | Server-Sent Events (`event: update`) live progress stream |
+| POST | `/telemetry/logs` / `/telemetry/traces` | Ingest structured or OTLP/JSON logs and spans (redacted) |
+| GET | `/telemetry/traces/{trace_id}` | Correlated logs and spans from local DB, Loki, and Jaeger |
+| POST | `/webhooks/github` | HMAC-SHA256 verified GitHub `workflow_run` / `deployment_status` webhook routed to owning tenant |
+| GET/POST/DELETE | `/repositories` | Manage allowlisted local Git repositories (admin write) |
+| POST | `/auth/register`, `/auth/login`, `/auth/logout` | User registration, HS256 JWT login, and immediate `jti` token revocation |
+| GET | `/auth/me` | Current authenticated principal (role, tenant, auth type) |
+| GET/POST/DELETE | `/auth/api-keys` | Manage revocable `X-API-Key` credentials (admin only) |
+| GET | `/audit` | Append-only tenant audit log (reviewer/admin) |
+| GET/POST | `/outbox`, `/outbox/{id}/retry` | Inspect and retry transactional outbox events (admin only) |
+| POST | `/admin/retention` | Prune expired tokens, old telemetry, dispatched outbox rows, and stale idempotency keys |
+| GET | `/ready` | Readiness probe checking DB and queue connectivity |
+| GET | `/metrics` | Prometheus text exposition metrics |
 
-The lab accepts requests from loopback, with browser origins restricted to the local web and API ports. There is no user authentication. The server rejects unexpected body fields. The client cannot supply code, image names, paths, clone URLs or commands.
+In default `FAULTLENS_AUTH_MODE=local`, requests on loopback run without login as the local `default` tenant admin. Set `FAULTLENS_AUTH_MODE=required` (and `FAULTLENS_JWT_SECRET`) to enforce Bearer JWT or `X-API-Key` auth, RBAC (`viewer`, `reviewer`, `admin`), and tenant isolation. Auth and webhook endpoints are rate-limited (`FAULTLENS_RATE_LIMIT_PER_MIN`, HTTP 429). The client cannot supply arbitrary code, image names, clone URLs or shell commands.
 
 ## Run a checkout
 

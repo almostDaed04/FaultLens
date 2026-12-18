@@ -48,7 +48,7 @@ export function CheckoutLab() {
   return <section className="checkout-lab" aria-label="Checkout lab">
     <div className="lab-header">
       <h2><FlaskConical size={17}/> Checkout lab</h2>
-      <span>{info.data.runner === 'docker' ? 'Docker' : 'Local Python'} · LangGraph · {info.data.model_configured ? 'Model enabled' : 'Local repair rules'}</span>
+      <span>{info.data.runner === 'docker' ? 'Docker' : 'Local Python'} · LangGraph · {info.data.model_configured ? 'Model enabled' : 'Local repair rules'}{info.data.db_backend ? ` · ${info.data.db_backend}` : ''}{info.data.queue_backend ? ` · ${info.data.queue_backend}` : ''}</span>
     </div>
     <div className="lab-options" role="group" aria-label="Choose a failure">
       {scenarios.map(s => <button type="button" key={s.id}

@@ -1,0 +1,142 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: faultlens
+      POSTGRES_USER: faultlens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-faultlens-dev-change-me}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./services/migrations/001_initial_postgres.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U faultlens -d faultlens"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  loki:
+    image: grafana/loki:3.1.0
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - ./services/deploy/loki.yaml:/etc/loki/local-config.yaml:ro
+      - lokidata:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:14268:14268"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.108.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./services/deploy/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    depends_on:
+      - loki
+      - jaeger
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes:
+      - ./services/deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  api:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    environment:
+      FAULTLENS_DATABASE_URL: postgresql://faultlens:${POSTGRES_PASSWORD:-faultlens-dev-change-me}@postgres:5432/faultlens
+      FAULTLENS_REDIS_URL: redis://redis:6379/0
+      FAULTLENS_EMBEDDED_WORKER: "false"
+      FAULTLENS_AUTH_MODE: ${FAULTLENS_AUTH_MODE:-required}
+      FAULTLENS_JWT_SECRET: ${FAULTLENS_JWT_SECRET:-replace-with-32-byte-random-secret}
+      FAULTLENS_LOOPBACK_ONLY: "false"
+      FAULTLENS_ALLOWED_HOSTS: "localhost,127.0.0.1,api"
+      FAULTLENS_CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
+      FAULTLENS_ALLOWED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000"
+      FAULTLENS_LOKI_URL: http://loki:3100
+      FAULTLENS_JAEGER_URL: http://jaeger:16686
+      FAULTLENS_GITHUB_WEBHOOK_SECRET: ${FAULTLENS_GITHUB_WEBHOOK_SECRET:-}
+      FAULTLENS_MODEL_KEY: ${FAULTLENS_MODEL_KEY:-}
+      FAULTLENS_MODEL: ${FAULTLENS_MODEL:-}
+      FAULTLENS_MODEL_URL: ${FAULTLENS_MODEL_URL:-https://api.openai.com/v1/chat/completions}
+      FAULTLENS_LOG_JSON: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  dispatcher:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    command: ["python", "-m", "services.api.worker", "dispatcher"]
+    environment:
+      FAULTLENS_DATABASE_URL: postgresql://faultlens:${POSTGRES_PASSWORD:-faultlens-dev-change-me}@postgres:5432/faultlens
+      FAULTLENS_REDIS_URL: redis://redis:6379/0
+      FAULTLENS_JWT_SECRET: ${FAULTLENS_JWT_SECRET:-replace-with-32-byte-random-secret}
+      FAULTLENS_LOG_JSON: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    command: ["python", "-m", "services.api.worker", "worker"]
+    environment:
+      FAULTLENS_DATABASE_URL: postgresql://faultlens:${POSTGRES_PASSWORD:-faultlens-dev-change-me}@postgres:5432/faultlens
+      FAULTLENS_REDIS_URL: redis://redis:6379/0
+      FAULTLENS_RUNNER: ${FAULTLENS_RUNNER:-local}
+      FAULTLENS_LOKI_URL: http://loki:3100
+      FAULTLENS_JAEGER_URL: http://jaeger:16686
+      FAULTLENS_MODEL_KEY: ${FAULTLENS_MODEL_KEY:-}
+      FAULTLENS_MODEL: ${FAULTLENS_MODEL:-}
+      FAULTLENS_MODEL_URL: ${FAULTLENS_MODEL_URL:-https://api.openai.com/v1/chat/completions}
+      FAULTLENS_JWT_SECRET: ${FAULTLENS_JWT_SECRET:-replace-with-32-byte-random-secret}
+      FAULTLENS_LOG_JSON: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
+  lokidata:
+  promdata:
+
