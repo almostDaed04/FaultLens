@@ -1,6 +1,11 @@
 <div align="center">
 
-<h1><img src="docs/faultlens-logo.png" width="294" alt="FaultLens"></h1>
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/faultlens-logo-dark.png">
+    <img src="docs/faultlens-logo.png" width="258" alt="FaultLens">
+  </picture>
+</h1>
 
 ### Autonomous AI Production Incident Investigator
 

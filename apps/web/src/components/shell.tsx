@@ -16,6 +16,15 @@ const nav = [
   { href: '/services', label: 'Services' },
 ];
 
+function Brand({ onClick }: { onClick?: () => void }) {
+  return (
+    <Link className="brand" href="/" aria-label="FaultLens home" onClick={onClick}>
+      <span className="brand-mark" aria-hidden="true" />
+      FaultLens
+    </Link>
+  );
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
@@ -59,13 +68,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
       <header className="masthead">
-        <Link className="brand" href="/" aria-label="FaultLens home" onClick={close}>
-          <span className="brand-mark" />
-          <span>
-            Fault<b>Lens</b>
-            <small>Failure to verified fix</small>
-          </span>
-        </Link>
+        <Brand onClick={close} />
         <nav className={mobile ? 'navigation open' : 'navigation'} aria-label="Main navigation" id="nav">
           <div>
             {nav.map((n) => (
@@ -159,9 +162,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
       <footer className="site-foot">
-        <Link href="/">
-          Fault<b>Lens</b>
-        </Link>
+        <Brand />
         <span>Incident investigation workspace</span>
         <a href="https://github.com/arpitkjaiswal/FaultLens" target="_blank" rel="noreferrer">
           GitHub <ArrowUpRight size={14} />

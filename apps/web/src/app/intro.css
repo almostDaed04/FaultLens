@@ -63,38 +63,16 @@ body:after {
   justify-content: space-between;
 }
 .brand {
-  gap: 11px;
-  font-size: 20px;
-  letter-spacing: -0.04em;
-  font-weight: 700;
-  line-height: 1;
-}
-.brand,
-.site-foot a:first-child {
-  --brand-red: #ff3636;
-  color: var(--brand-red);
-}
-.brand b,
-.site-foot b {
-  color: #000;
-  background: var(--brand-red);
-  margin-left: 0.1em;
-  padding: 0 0.15em;
-  border-radius: 0.12em;
-  font-weight: 700;
-}
-.brand small {
-  display: block;
-  margin-top: 6px;
-  color: #c7c7c9;
-  font-size: 10px;
-  font-weight: 520;
-  letter-spacing: 0.095em;
-  text-transform: uppercase;
+  gap: 0.34em;
+  color: var(--ink);
+  font: 620 24px/1 'Instrument Sans Variable', sans-serif;
+  letter-spacing: -0.052em;
+  text-transform: none;
 }
 .brand-mark {
-  width: 42px;
-  height: 42px;
+  width: 1.36em;
+  height: 1.36em;
+  flex: none;
   background: center/contain no-repeat url('./icon.svg');
 }
 .navigation {
@@ -115,7 +93,7 @@ body:after {
 }
 .navigation a[aria-current],
 .navigation a:hover,
-.site-foot a:hover,
+.site-foot a:not(.brand):hover,
 .doc-link:hover,
 .connection:hover {
   color: var(--hot);
@@ -400,19 +378,14 @@ body:after {
   border-top: 1px solid var(--line);
   color: var(--muted);
 }
-.site-foot a {
+.site-foot a:not(.brand) {
   color: var(--ink);
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
-.site-foot a:first-child {
-  font:
-    680 18px 'Instrument Sans Variable',
-    sans-serif;
-  letter-spacing: -0.04em;
-  text-transform: none;
-  gap: 0;
+.site-foot .brand {
+  font-size: 18px;
 }
 @media (max-width: 1170px) {
   .navigation {
@@ -484,15 +457,7 @@ body:after {
     --bar: 60px;
   }
   .brand {
-    font-size: 18px;
-    gap: 8px;
-  }
-  .brand-mark {
-    height: 36px;
-    width: 36px;
-  }
-  .brand small {
-    font-size: 8.5px;
+    font-size: 22px;
   }
   .intro {
     align-items: flex-start;
@@ -585,7 +550,7 @@ body:after {
   }
   .search-trigger span,
   .search-trigger kbd,
-  .site-foot span {
+  .site-foot > span {
     display: none;
   }
   .environment-select select {
