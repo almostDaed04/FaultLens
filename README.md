@@ -1,6 +1,6 @@
 <div align="center">
 
-# FaultLens
+<h1><img src="docs/faultlens-logo.png" width="294" alt="FaultLens"></h1>
 
 ### Autonomous AI Production Incident Investigator
 

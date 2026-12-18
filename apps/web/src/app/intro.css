@@ -69,9 +69,19 @@ body:after {
   font-weight: 700;
   line-height: 1;
 }
+.brand,
+.site-foot a:first-child {
+  --brand-red: #ff3636;
+  color: var(--brand-red);
+}
 .brand b,
 .site-foot b {
-  color: var(--accent);
+  color: #000;
+  background: var(--brand-red);
+  margin-left: 0.1em;
+  padding: 0 0.15em;
+  border-radius: 0.12em;
+  font-weight: 700;
 }
 .brand small {
   display: block;
