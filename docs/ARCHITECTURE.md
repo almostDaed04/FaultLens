@@ -1,6 +1,6 @@
 # System architecture
 
-This document is the implementation design for FaultLens. It distinguishes the **hackathon MVP** from future integrations. The current repository is documentation only.
+This document describes the proposed backend and execution architecture for FaultLens. The repository now includes an implemented Next.js frontend in `apps/web`, with explicit demo mode and a typed HTTP adapter. The backend, agents, telemetry pipeline and runner remain unimplemented. See the [README system design](../README.md#system-design) for the component overview and the [frontend integration guide](FRONTEND_API.md) for the current UI contract.
 
 ## Design principles
 
@@ -28,17 +28,18 @@ flowchart TB
   L --> W["Investigation worker"]
   J --> W
   H["GitHub / pinned commit"] --> W
-  A["FastAPI control plane"] --> Q["Redis queue"]
+  A["FastAPI control plane"] --> D[("PostgreSQL")]
+  D -->|"Transactional outbox"| DIS["Job dispatcher"]
+  DIS --> Q["Redis-backed job queue"]
   Q --> W
   W --> X["Container runner"]
-  W --> D[("PostgreSQL")]
-  A --> D
+  W --> D
   F["Next.js dashboard"] --> A
 ```
 
 **Control plane.** FastAPI authenticates requests, creates incidents, exposes progress and reports, and records developer decisions. The API never runs code directly during an HTTP request.
 
-**Worker.** A job reads an incident snapshot and advances a LangGraph state machine. Each node writes artifacts and status to PostgreSQL. Jobs are idempotent by `incident_id + revision + workflow_version`; retries must not create duplicate patches or approvals.
+**Worker.** A job reads an incident snapshot and advances a LangGraph state machine. Select a job framework such as RQ or Celery for Redis-backed delivery; Redis alone is not the worker implementation. Each node writes artifacts and status to PostgreSQL. Jobs are idempotent by `incident_id + revision + workflow_version`; retries must not create duplicate patches or approvals.
 
 **Evidence stores.** OpenTelemetry propagates `trace_id` through the demo services. Loki stores structured logs; Jaeger stores traces. Evidence rows hold source, timestamp, trace ID, service, immutable record locator, excerpt/hash and collection time. PostgreSQL stores the incident record, workflow checkpoint, hypothesis, patch and review events. Avoid stuffing full log streams into LLM prompts.
 
@@ -64,6 +65,8 @@ stateDiagram-v2
   approved --> [*]
   rejected --> [*]
 ```
+
+The diagram uses **internal workflow states**, not literal API enum values. Map them to the frontend's public lifecycle values: `detected`, `investigating`, `reproducing`, `verifying`, `awaiting_review`, `resolved` and `needs_review`. Keep approval/rejection in the report's separate `review.decision` field (`pending`, `approve`, `reject`). The backend must define when an incident is resolved; review approval alone is not evidence of deployed remediation.
 
 `approved` means the developer approved the proposed diff. It does **not** imply deployment or merge. Every terminal result has a report with evidence and explicit gate outcomes. A worker error enters `needs_review` with an error class and retryability flag, never a fabricated success.
 
@@ -116,7 +119,7 @@ The graph checkpoint is persisted after each node. Confidence helps rank leads; 
 | `patches` | id, run_id, base_sha, diff, diff_digest, changed_paths, status | One proposed patch per attempt |
 | `review_events` | id, patch_id, actor, decision, created_at | Append-only audit trail |
 
-Use UUIDs for API identifiers and UTC timestamps. Store raw telemetry in its source backend with retention limits. Preserve hashes and minimal excerpts in the report; if source telemetry expires, the report must say that its locator is no longer available.
+The proposed backend uses UUIDs for resource identifiers and UTC ISO 8601 timestamps. The current frontend treats IDs as opaque strings; its exact payload requirements live in [`schema.ts`](../apps/web/src/lib/api/schema.ts). Store raw telemetry in its source backend with retention limits. Preserve hashes and minimal excerpts in the report; if source telemetry expires, the report must say that its locator is no longer available.
 
 ## Evidence and success gates
 
