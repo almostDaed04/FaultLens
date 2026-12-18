@@ -48,24 +48,24 @@ function ActivityChart({ incidents, hours, now }: { incidents: Incident[]; hours
       >
         <defs>
           <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ff2379" stopOpacity=".23" />
-            <stop offset="100%" stopColor="#ff2379" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--accent)" stopOpacity=".23" />
+            <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
           </linearGradient>
         </defs>
         {[32, 82, 132].map((y) => (
-          <line key={y} x1="30" y1={y} x2="735" y2={y} stroke="#2a3033" strokeDasharray="3 5" />
+          <line key={y} x1="30" y1={y} x2="735" y2={y} stroke="var(--line)" strokeDasharray="3 5" />
         ))}
         <polygon points={area} fill="url(#chart-fill)" />
         <polyline
           points={points}
           fill="none"
-          stroke="#ff2379"
+          stroke="var(--accent)"
           strokeWidth="2"
           vectorEffect="non-scaling-stroke"
         />
         {bins.map((n, i) =>
           n > 0 ? (
-            <circle key={i} cx={32 + i * 30.3} cy={132 - (n / max) * 100} r="3.5" fill="#ff2379">
+            <circle key={i} cx={32 + i * 30.3} cy={132 - (n / max) * 100} r="3.5" fill="var(--accent)">
               <title>
                 {n} incidents in interval {i + 1}
               </title>
@@ -102,28 +102,28 @@ export function Overview() {
       value: open.length,
       icon: Activity,
       caption: `${open.filter((i) => i.severity === 'critical').length} critical`,
-      tone: 'orange',
+      tone: 'metric-open',
     },
     {
       label: 'Investigations running',
       value: investigating.length,
       icon: FlaskConical,
       caption: 'Currently active',
-      tone: 'blue',
+      tone: 'metric-active',
     },
     {
       label: 'Ready for review',
       value: reviews.length,
       icon: ShieldCheck,
       caption: 'Awaiting your decision',
-      tone: 'mint',
+      tone: 'metric-review',
     },
     {
       label: 'Resolved incidents',
       value: resolved.length,
       icon: CheckCheck,
       caption: 'Across incident history',
-      tone: 'muted',
+      tone: 'metric-resolved',
     },
   ];
   return (
@@ -172,7 +172,10 @@ export function Overview() {
           <div className="panel-header">
             <div>
               <h2>
-                Incident activity <span className="subtle-tag">{rows.length} signals</span>
+                Incident activity{' '}
+                <span className="subtle-tag">
+                  {rows.length} {rows.length === 1 ? 'signal' : 'signals'}
+                </span>
               </h2>
               <p>New detections across your selected environment</p>
             </div>

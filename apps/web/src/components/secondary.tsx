@@ -90,7 +90,7 @@ export function Services() {
         <div className="service-grid">
           {[...new Set(rows.map((i) => i.service))].map((service) => (
             <article className="service-card" key={service}>
-              <Server color="var(--mint)" />
+              <Server color="var(--hot)" />
               <h2>{service}-service</h2>
               <p>
                 {rows.filter((i) => i.service === service && i.status !== 'resolved').length} open incidents

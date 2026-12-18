@@ -1,8 +1,9 @@
 .checkout-lab {
   margin: 0 0 18px;
   padding: 21px 22px;
-  background: linear-gradient(110deg, #181015, #101113 85%);
-  border: 1px solid var(--line);
+  background: var(--accent-panel);
+  border: 1px solid var(--accent-border);
+  box-shadow: inset 0 1px #ff333818;
   border-radius: 4px;
 }
 
@@ -38,25 +39,35 @@
   margin: 18px 0;
 }
 .lab-options button {
-  background: #141417;
+  background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 4px;
-  color: #cfced1;
+  color: var(--secondary);
   padding: 14px;
   text-align: left;
   font-size: 13px;
   font-weight: 550;
 }
 .lab-options button:hover,
-.lab-options button[aria-pressed='true'] {
-  background: #30111e;
-  border-color: #d12b66;
+.mini-tabs button:hover {
+  border-color: var(--edge-light);
+  background: var(--hover);
+  color: var(--ink);
+}
+.lab-options button[aria-pressed='true'] code,
+.lab-options button[aria-pressed='true'] svg {
   color: var(--hot);
+}
+.lab-options button[aria-pressed='true'] {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+  color: var(--ink);
+  box-shadow: inset 0 0 24px #ff333809;
 }
 .lab-options code {
   font-size: 11px;
   margin-left: auto;
-  opacity: 0.8;
+  color: var(--muted);
 }
 .lab-action p {
   font-size: 13px;
@@ -70,7 +81,7 @@
   font-size: 12px;
 }
 .lab-action input {
-  accent-color: var(--hot);
+  accent-color: var(--accent);
   cursor: pointer;
 }
 .lab-action label svg {
@@ -132,7 +143,7 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: #141417;
+  background: var(--raised);
 }
 .hypothesis-head {
   display: flex;
@@ -145,7 +156,6 @@
   margin-left: auto;
   font: 11px var(--mono);
   color: var(--hot);
-  opacity: 0.9;
 }
 .evidence-reason {
   margin-bottom: 10px;
@@ -170,7 +180,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: #141417;
+  background: var(--raised);
   margin-bottom: 8px;
 }
 .audit-row small {
@@ -220,15 +230,15 @@
   padding: 6px 12px;
   border-radius: 4px;
   border: 1px solid var(--line);
-  background: #141417;
+  background: var(--raised);
   color: var(--muted);
   font-size: 12px;
   cursor: pointer;
 }
 .mini-tabs button.active {
-  border-color: #d12b66;
+  border-color: var(--accent);
   color: var(--hot);
-  background: #30111e;
+  background: var(--accent-wash);
 }
 .inline-form {
   display: flex;
@@ -237,7 +247,7 @@
 }
 .inline-form input {
   flex: 1;
-  background: #141417;
+  background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 4px;
   padding: 8px 10px;
@@ -256,7 +266,7 @@
   padding: 9px 11px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: #141417;
+  background: var(--raised);
 }
 .compact-row small {
   display: block;
@@ -349,7 +359,8 @@
     margin: 10px 0;
     gap: 5px;
   }
-  .lab-action, .lab-header {
+  .lab-action,
+  .lab-header {
     gap: 5px;
   }
   .lab-action p {

@@ -35,7 +35,11 @@ function DisplayTitle() {
         {lines.map((line, row) => {
           let offset = 2;
           return (
-            <g key={line} transform={`translate(0 ${row * 86 + 3})`}>
+            <g
+              key={line}
+              className={row === lines.length - 1 ? 'title-accent' : undefined}
+              transform={`translate(0 ${row * 86 + 3})`}
+            >
               {Array.from(line, (letter, index) => {
                 const [width, path] = letters[letter];
                 const x = offset;
@@ -109,8 +113,8 @@ export function Intro() {
       >
         <svg viewBox="0 0 128 64" aria-hidden="true">
           <path d="M7 56L54 9H128" stroke="currentColor" strokeWidth="1" fill="none" />
-          <circle cx="7" cy="56" r="10" fill="#ff006322" />
-          <circle className="marker" cx="7" cy="56" r="3.2" fill="#ff0063" />
+          <circle cx="7" cy="56" r="10" fill="var(--accent)" fillOpacity=".21" />
+          <circle className="marker" cx="7" cy="56" r="3.2" fill="var(--accent)" />
         </svg>
         <span className="art-label">
           FaultLens workflow <b>· 0{stage + 1} / 06</b>
