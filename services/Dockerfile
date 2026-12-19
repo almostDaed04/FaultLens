@@ -21,5 +21,5 @@ RUN mkdir -p /app/.faultlens && chown -R faultlens:faultlens /app
 USER faultlens
 EXPOSE 8000
 
-CMD ["uvicorn", "services.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
+CMD ["sh", "-c", "exec uvicorn services.api.main:app --host 0.0.0.0 --port ${PORT:-8000} --no-proxy-headers"]
 

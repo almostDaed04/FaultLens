@@ -9,9 +9,9 @@ from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
-from services.api.config import Settings
+from services.api.config import Settings, load_dotenv_file
 from services.api.lab import Runner, git, trigger
-from services.api.llm import propose_external_patch, propose_hypotheses
+from services.api.llm import _chat_json, propose_external_patch, propose_hypotheses
 from services.api.main import create_app
 from services.api.queue import InMemoryQueue, dispatch_outbox_once
 from services.api.security import RateLimiter, create_access_token
@@ -63,7 +63,14 @@ class WorkerLlmAndHardeningTests(unittest.TestCase):
             ]
         }
         with (
-            patch.dict(os.environ, {"FAULTLENS_MODEL_KEY": "sk-test", "FAULTLENS_MODEL": "m"}),
+            patch.dict(
+                os.environ,
+                {
+                    "FAULTLENS_MODEL_KEY": "sk-test",
+                    "FAULTLENS_MODEL": "m",
+                    "FAULTLENS_MODEL_URL": "https://api.openai.com/v1/chat/completions",
+                },
+            ),
             patch("services.api.llm.httpx.post", return_value=hyp_reply) as mock_post,
         ):
             hyps, source = propose_hypotheses(
@@ -93,7 +100,14 @@ class WorkerLlmAndHardeningTests(unittest.TestCase):
             ]
         }
         with (
-            patch.dict(os.environ, {"FAULTLENS_MODEL_KEY": "sk-test", "FAULTLENS_MODEL": "m"}),
+            patch.dict(
+                os.environ,
+                {
+                    "FAULTLENS_MODEL_KEY": "sk-test",
+                    "FAULTLENS_MODEL": "m",
+                    "FAULTLENS_MODEL_URL": "https://api.openai.com/v1/chat/completions",
+                },
+            ),
             patch("services.api.llm.httpx.post", return_value=bad_patch_reply),
         ):
             patch_text, _, src = propose_external_patch(
@@ -256,3 +270,62 @@ class WorkerLlmAndHardeningTests(unittest.TestCase):
                     client.get("/api/v1/incidents", headers={"Authorization": f"Bearer {fresh}"}).status_code,
                     200,
                 )
+
+    def test_load_dotenv_and_gemini_interactions_protocol(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text(
+                "# comment\n"
+                "FL_TEST_NEW=\"hello-world\"\n"
+                "FL_TEST_EXISTING='should-not-override'\n"
+                "export FL_TEST_EXPORT=42\n",
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {"FL_TEST_EXISTING": "kept"}, clear=False):
+                os.environ.pop("FL_TEST_NEW", None)
+                os.environ.pop("FL_TEST_EXPORT", None)
+                count = load_dotenv_file(env_file)
+                self.assertEqual(count, 2)
+                self.assertEqual(os.environ["FL_TEST_NEW"], "hello-world")
+                self.assertEqual(os.environ["FL_TEST_EXISTING"], "kept")
+                self.assertEqual(os.environ["FL_TEST_EXPORT"], "42")
+
+        reply = MagicMock()
+        reply.raise_for_status.return_value = None
+        reply.json.return_value = {
+            "id": "int_1",
+            "status": "completed",
+            "steps": [
+                {
+                    "type": "model_output",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "```json\n{\"ok\": true}\n```",
+                        }
+                    ],
+                }
+            ],
+        }
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "FAULTLENS_MODEL_KEY": "AIza-fake-key",
+                    "FAULTLENS_MODEL": "gemini-4-hydrogen",
+                    "FAULTLENS_MODEL_URL": "https://generativelanguage.googleapis.com/v1beta/interactions",
+                },
+            ),
+            patch("services.api.llm.httpx.post", return_value=reply) as mock_post,
+        ):
+            text = _chat_json("Return JSON")
+            self.assertEqual(text, '{"ok": true}')
+            args, kwargs = mock_post.call_args
+            self.assertEqual(
+                args[0],
+                "https://generativelanguage.googleapis.com/v1beta/interactions",
+            )
+            self.assertEqual(kwargs["headers"]["x-goog-api-key"], "AIza-fake-key")
+            self.assertNotIn("Authorization", kwargs["headers"])
+            self.assertEqual(kwargs["json"]["model"], "gemini-4-hydrogen")
+            self.assertIn("Return JSON", kwargs["json"]["input"])

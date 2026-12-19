@@ -128,7 +128,11 @@ class WorkflowArtifactsAndMigrationTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             patch.dict(
                 os.environ,
-                {"FAULTLENS_MODEL_KEY": "sk-test-fake-key", "FAULTLENS_MODEL": "test-model"},
+                {
+                    "FAULTLENS_MODEL_KEY": "sk-test-fake-key",
+                    "FAULTLENS_MODEL": "test-model",
+                    "FAULTLENS_MODEL_URL": "https://api.openai.com/v1/chat/completions",
+                },
             ),
             patch("services.api.llm.httpx.post", return_value=mock_reply),
             TestClient(create_app(tmp + "/llm.db", "local")) as client,

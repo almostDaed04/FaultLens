@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from pydantic import BaseModel, Field
@@ -13,6 +15,7 @@ from pydantic import BaseModel, Field
 from .security import redact_obj, redact_secrets, validate_unified_diff
 
 logger = logging.getLogger(__name__)
+_JSON_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*\n?(.*?)\n?\s*```\s*$", re.DOTALL | re.IGNORECASE)
 
 
 class Suggestion(BaseModel):
@@ -47,11 +50,64 @@ def _model_config() -> tuple[str, str, str, float]:
     )
 
 
+def _strip_json_fences(text: str) -> str:
+    stripped = text.strip()
+    match = _JSON_FENCE_RE.match(stripped)
+    return match.group(1).strip() if match else stripped
+
+
+def _extract_interactions_text(data: dict[str, Any]) -> str | None:
+    """Extract text from Google Gemini Interactions REST response JSON."""
+    if isinstance(data.get("output_text"), str) and data["output_text"].strip():
+        return data["output_text"]
+    steps = data.get("steps")
+    if isinstance(steps, list):
+        for step in reversed(steps):
+            if not isinstance(step, dict):
+                continue
+            if step.get("type") not in (None, "model_output"):
+                continue
+            content = step.get("content")
+            if isinstance(content, list):
+                texts = [
+                    block["text"]
+                    for block in content
+                    if isinstance(block, dict)
+                    and block.get("type") == "text"
+                    and isinstance(block.get("text"), str)
+                ]
+                if texts:
+                    return "\n".join(texts)
+    outputs = data.get("outputs")
+    if isinstance(outputs, list):
+        texts = [
+            item["text"]
+            for item in outputs
+            if isinstance(item, dict) and isinstance(item.get("text"), str)
+        ]
+        if texts:
+            return "\n".join(texts)
+    return None
+
+
 def _chat_json(prompt: str) -> str | None:
     key, model, endpoint, timeout = _model_config()
     if not key or not model:
         return None
     sanitized_prompt = redact_secrets(prompt)
+    is_gemini_interactions = urlparse(endpoint).path.rstrip("/").endswith("/interactions")
+    if is_gemini_interactions:
+        strict_prompt = sanitized_prompt + "\nReturn ONLY valid JSON without markdown code fences."
+        reply = httpx.post(
+            endpoint,
+            timeout=timeout,
+            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+            json={"model": model, "input": strict_prompt},
+        )
+        reply.raise_for_status()
+        text = _extract_interactions_text(reply.json())
+        return _strip_json_fences(text) if text else None
+
     reply = httpx.post(
         endpoint,
         timeout=timeout,
@@ -63,7 +119,7 @@ def _chat_json(prompt: str) -> str | None:
         },
     )
     reply.raise_for_status()
-    return reply.json()["choices"][0]["message"]["content"]
+    return _strip_json_fences(reply.json()["choices"][0]["message"]["content"])
 
 
 def propose_hypotheses(
@@ -141,9 +197,14 @@ def propose_change(fault: Any, change: str, observation: dict[str, Any]) -> tupl
     if key and model:
         try:
             prompt = (
-                "Diagnose this checkout regression. Restore the single changed line. "
-                "Return JSON strings file, before (broken line), after (fixed line), "
-                "explanation (cause and effect). Strip surrounding whitespace.\n"
+                "The git diff below introduced a regression ('-' is the old working line, "
+                "'+' is the new broken line). Revert that single change. "
+                "Return a JSON object with exact keys: "
+                "'file' (bare filename from the diff header, e.g. 'payment.py'), "
+                "'before' (the broken '+' line without leading '+'), "
+                "'after' (the restored working '-' line without leading '-'), "
+                "'explanation' (16-500 chars explaining cause and effect). "
+                "Strip surrounding whitespace.\n"
                 + redact_secrets(change)
                 + "\n"
                 + json.dumps(redact_obj(observation.get("logs", [])))
