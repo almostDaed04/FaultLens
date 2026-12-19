@@ -159,10 +159,23 @@ class AuthRbacTenantTests(unittest.TestCase):
                 )
                 self.assertEqual(u1.status_code, 201)
                 self.assertEqual(u2.status_code, 201)
+                self.assertEqual(u1.json()["user"]["role"], "admin")
+                # Anonymous self-signup after bootstrap receives reviewer scope in its own tenant.
+                self.assertEqual(u2.json()["user"]["role"], "reviewer")
                 self.assertNotEqual(u1.json()["user"]["tenant_id"], u2.json()["user"]["tenant_id"])
 
                 h1 = {"Authorization": f"Bearer {u1.json()['access_token']}"}
                 h2 = {"Authorization": f"Bearer {u2.json()['access_token']}"}
+                # Self-registered user cannot call admin-only endpoints.
+                self.assertEqual(client.post("/api/v1/admin/retention", headers=h2).status_code, 403)
+                self.assertEqual(
+                    client.post(
+                        "/api/v1/repositories",
+                        headers=h2,
+                        json={"owner": "x", "name": "y", "local_path": "/tmp", "allowed_paths": []},
+                    ).status_code,
+                    403,
+                )
                 inc = client.post(
                     "/api/v1/incidents",
                     headers={**h1, "Idempotency-Key": "open-1"},

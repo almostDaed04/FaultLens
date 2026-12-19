@@ -31,6 +31,8 @@ services:
         value: "false"
       - key: FAULTLENS_ALLOW_REGISTRATION
         value: "true"
+      - key: FAULTLENS_OPEN_REGISTRATION
+        value: "true"
       - key: FAULTLENS_RUNNER
         value: local
       - key: FAULTLENS_LOG_JSON

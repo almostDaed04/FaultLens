@@ -557,6 +557,7 @@ function BackendOpsPanels() {
                 <label className="field">
                   Workspace name
                   <input value={tenantName} onChange={(e) => setTenantName(e.target.value)} required />
+                  <small className="form-hint">New accounts get their own isolated workspace.</small>
                 </label>
               )}
               {authMode === 'reset' && (

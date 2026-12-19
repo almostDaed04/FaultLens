@@ -239,7 +239,8 @@ def create_app(
         if not cfg.allow_registration:
             raise HTTPException(403, "Registration is disabled")
         # Once any user exists in required mode, require an admin session unless open_registration is enabled.
-        # Under open_registration, anonymous signups always receive a fresh isolated tenant.
+        # Under open_registration, anonymous signups get a fresh isolated tenant with reviewer scope
+        # (never global admin powers like host repository registration or cross-tenant retention).
         tenant_id = None
         role = data.role
         if cfg.auth_mode == "required" and s.has_any_users():
@@ -251,7 +252,7 @@ def create_app(
                 principal = _principal(request, "admin")
                 tenant_id = principal.tenant_id
             else:
-                role = "admin"
+                role = "reviewer"
         user = s.create_user(
             email=data.email,
             password=data.password,
@@ -429,6 +430,7 @@ def create_app(
 
     @api.post("/incidents", status_code=201)
     async def create_incident(request: Request, key: Key):
+        _check_rate_limit(request, "incidents_create")
         s, r, _ = _ctx()
         principal = _principal(request, "reviewer")
         try:
