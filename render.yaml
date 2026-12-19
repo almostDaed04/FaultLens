@@ -49,3 +49,4 @@ services:
         sync: false
       - key: FAULTLENS_ALLOWED_ORIGINS
         sync: false
+
