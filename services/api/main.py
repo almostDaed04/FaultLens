@@ -238,16 +238,25 @@ def create_app(
         s, _, _ = _ctx()
         if not cfg.allow_registration:
             raise HTTPException(403, "Registration is disabled")
-        # Once any user exists in required mode, only an authenticated admin can create users.
+        # Once any user exists in required mode, require an admin session unless open_registration is enabled.
+        # Under open_registration, anonymous signups always receive a fresh isolated tenant.
         tenant_id = None
+        role = data.role
         if cfg.auth_mode == "required" and s.has_any_users():
-            principal = _principal(request, "admin")
-            tenant_id = principal.tenant_id
+            has_auth = bool(
+                request.headers.get("authorization", "").strip()
+                or request.headers.get("x-api-key", "").strip()
+            )
+            if has_auth or not cfg.open_registration:
+                principal = _principal(request, "admin")
+                tenant_id = principal.tenant_id
+            else:
+                role = "admin"
         user = s.create_user(
             email=data.email,
             password=data.password,
             tenant_name=data.tenant_name,
-            role=data.role,
+            role=role,
             tenant_id=tenant_id,
         )
         token = create_access_token(

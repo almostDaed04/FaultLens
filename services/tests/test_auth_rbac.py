@@ -129,3 +129,45 @@ class AuthRbacTenantTests(unittest.TestCase):
             404,
         )
 
+    def test_open_registration_creates_isolated_tenants(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Settings(
+                db_path=tmp + "/open.db",
+                auth_mode="required",
+                jwt_secret="open-reg-jwt-secret-0123456789abcdef",
+                open_registration=True,
+                run_embedded_worker=False,
+            )
+            with TestClient(create_app(settings=settings)) as client:
+                u1 = client.post(
+                    "/api/v1/auth/register",
+                    json={
+                        "email": "one@a.test",
+                        "password": "password-one-123",
+                        "tenant_name": "Team A",
+                        "role": "admin",
+                    },
+                )
+                u2 = client.post(
+                    "/api/v1/auth/register",
+                    json={
+                        "email": "two@b.test",
+                        "password": "password-two-123",
+                        "tenant_name": "Team B",
+                        "role": "admin",
+                    },
+                )
+                self.assertEqual(u1.status_code, 201)
+                self.assertEqual(u2.status_code, 201)
+                self.assertNotEqual(u1.json()["user"]["tenant_id"], u2.json()["user"]["tenant_id"])
+
+                h1 = {"Authorization": f"Bearer {u1.json()['access_token']}"}
+                h2 = {"Authorization": f"Bearer {u2.json()['access_token']}"}
+                inc = client.post(
+                    "/api/v1/incidents",
+                    headers={**h1, "Idempotency-Key": "open-1"},
+                    json={"scenario": "retry", "auto_investigate": False},
+                )
+                self.assertEqual(inc.status_code, 201)
+                self.assertEqual(client.get("/api/v1/incidents", headers=h2).json()["items"], [])
+

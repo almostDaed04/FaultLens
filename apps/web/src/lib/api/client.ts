@@ -158,7 +158,7 @@ export function createHttpApi(options: HttpOptions): FaultLensApi {
     }
     if (!response.ok) {
       const messages: Record<number, string> = {
-        401: 'Your session has expired. Sign in through your backend’s authentication flow.',
+        401: 'Authentication failed or your session expired. Check your credentials or sign in.',
         403: 'Your account does not have permission for this action.',
         404: 'This resource could not be found.',
         409: 'The patch or investigation changed. Refresh and review the latest version.',

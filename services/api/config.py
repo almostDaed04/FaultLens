@@ -90,6 +90,7 @@ class Settings:
         default_factory=lambda: ["localhost", "127.0.0.1", "testserver"]
     )
     allow_registration: bool = True
+    open_registration: bool = False
 
     # Runner & Limits
     runner_mode: str = "local"
@@ -205,6 +206,7 @@ class Settings:
                 ["localhost", "127.0.0.1", "testserver"],
             ),
             allow_registration=_bool("FAULTLENS_ALLOW_REGISTRATION", True),
+            open_registration=_bool("FAULTLENS_OPEN_REGISTRATION", False),
             runner_mode=runner_mode or os.getenv("FAULTLENS_RUNNER", "local"),
             max_concurrent_checkouts=_int("FAULTLENS_MAX_CONCURRENT_CHECKOUTS", 2),
             max_patch_bytes=_int("FAULTLENS_MAX_PATCH_BYTES", 64 * 1024, minimum=256),

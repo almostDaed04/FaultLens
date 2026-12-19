@@ -158,6 +158,11 @@ function BackendOpsPanels() {
   const [newKeyRole, setNewKeyRole] = useState<'viewer' | 'reviewer' | 'admin'>('reviewer');
   const [createdKey, setCreatedKey] = useState('');
 
+  const [memberEmail, setMemberEmail] = useState('');
+  const [memberPassword, setMemberPassword] = useState('');
+  const [memberRole, setMemberRole] = useState<'viewer' | 'reviewer' | 'admin'>('reviewer');
+  const [memberFeedback, setMemberFeedback] = useState('');
+
   const [alertService, setAlertService] = useState('checkout-api');
   const [alertSummary, setAlertSummary] = useState('');
   const [alertDesc, setAlertDesc] = useState('');
@@ -335,6 +340,23 @@ function BackendOpsPanels() {
     clearAuth();
   }
 
+  const addMember = useMutation({
+    mutationFn: () =>
+      api.register!({
+        email: memberEmail.trim(),
+        password: memberPassword,
+        tenant_name: me.data?.tenant_id || 'Workspace',
+        role: memberRole,
+      }),
+    onSuccess: (res) => {
+      setMemberEmail('');
+      setMemberPassword('');
+      setMemberFeedback(`Added ${res.user.email} (${res.user.role}) to this workspace.`);
+      notify('Member added.');
+    },
+    onError: (e) => setMemberFeedback(e.message),
+  });
+
   const revokeKey = useMutation({
     mutationFn: (id: string) => api.revokeApiKey!(id),
     onSuccess: () => {
@@ -424,6 +446,54 @@ function BackendOpsPanels() {
                   <button className="button primary" disabled={changePw.isPending}>
                     {changePw.isPending ? 'Updating…' : 'Update password'}
                   </button>
+                </form>
+              </details>
+            )}
+            {me.data.role === 'admin' && api.register && (
+              <details style={{ marginTop: 8 }}>
+                <summary style={{ cursor: 'pointer', fontSize: 13 }}>Add user to workspace</summary>
+                <form
+                  className="stack-sm"
+                  style={{ marginTop: 10 }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    addMember.mutate();
+                  }}
+                >
+                  <label className="field">
+                    Email
+                    <input
+                      type="email"
+                      value={memberEmail}
+                      onChange={(e) => setMemberEmail(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="field">
+                    Temporary password (min 8 chars)
+                    <input
+                      type="password"
+                      value={memberPassword}
+                      onChange={(e) => setMemberPassword(e.target.value)}
+                      required
+                      minLength={8}
+                    />
+                  </label>
+                  <label className="field">
+                    Role
+                    <select
+                      value={memberRole}
+                      onChange={(e) => setMemberRole(e.target.value as 'viewer' | 'reviewer' | 'admin')}
+                    >
+                      <option value="viewer">viewer</option>
+                      <option value="reviewer">reviewer</option>
+                      <option value="admin">admin</option>
+                    </select>
+                  </label>
+                  <button className="button primary" disabled={addMember.isPending}>
+                    {addMember.isPending ? 'Creating…' : 'Create user'}
+                  </button>
+                  {memberFeedback && <p role="status" className="code-block">{memberFeedback}</p>}
                 </form>
               </details>
             )}
