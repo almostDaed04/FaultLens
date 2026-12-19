@@ -170,8 +170,29 @@ class PasswordResetTests(unittest.TestCase):
                 stats = store.run_retention(days=30)
                 self.assertGreaterEqual(stats["password_reset_tokens_deleted"], 2)
 
-            # Helper returns False cleanly when SMTP is unconfigured.
+            # Helper returns False cleanly when no email provider is configured.
             self.assertFalse(
                 send_password_reset_email(self._make_settings(db_path), "user@faultlens.test", "tok")
             )
+
+            # Resend HTTPS delivery path works on port 443 (Render Free friendly).
+            resend_settings = Settings(
+                db_path=db_path,
+                auth_mode="required",
+                jwt_secret="pw-reset-jwt-secret-0123456789abcdef",
+                frontend_url="https://fault-lens-eight.vercel.app",
+                resend_api_key="re_test_fake",
+                smtp_from="onboarding@resend.dev",
+            )
+            ok_reply = MagicMock()
+            ok_reply.raise_for_status.return_value = None
+            with patch("services.api.email.httpx.post", return_value=ok_reply) as mock_post:
+                self.assertTrue(
+                    send_password_reset_email(resend_settings, "user@faultlens.test", "tok1234567890123")
+                )
+                args, kwargs = mock_post.call_args
+                self.assertEqual(args[0], "https://api.resend.com/emails")
+                self.assertEqual(kwargs["headers"]["Authorization"], "Bearer re_test_fake")
+                self.assertEqual(kwargs["json"]["to"], ["user@faultlens.test"])
+                self.assertIn("reset_token=tok1234567890123", kwargs["json"]["text"])
 

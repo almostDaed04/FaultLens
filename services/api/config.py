@@ -131,6 +131,7 @@ class Settings:
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_use_tls: bool = True
+    resend_api_key: str = ""
 
     @property
     def db_backend(self) -> str:
@@ -236,5 +237,6 @@ class Settings:
             smtp_password=os.getenv("FAULTLENS_SMTP_PASSWORD", ""),
             smtp_from=os.getenv("FAULTLENS_SMTP_FROM", "").strip(),
             smtp_use_tls=_bool("FAULTLENS_SMTP_USE_TLS", True),
+            resend_api_key=os.getenv("FAULTLENS_RESEND_API_KEY", "").strip(),
         )
 
