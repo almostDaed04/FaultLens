@@ -20,7 +20,9 @@ Trigger a checkout failure, trace it across three services and inspect the teste
 
 [Quick start](#quick-start) · [Architecture](docs/ARCHITECTURE.md) · [API Reference](docs/CONTRACTS.md) · [Demo Guide](docs/MVP.md) · [Frontend integration](docs/FRONTEND_API.md)
 
-![FaultLens opening screen with the Open workspace button and a six-stage investigation guide](docs/faultlens.webp)
+**[▶ Watch the 2-minute demo](https://raw.githubusercontent.com/arpitkjaiswal/FaultLens/main/docs/faultlens-tour.mp4)** · English narration and captions · [MP4 file](docs/faultlens-tour.mp4)
+
+[![Watch FaultLens investigate a duplicate charge, verify the patch and record a developer review](docs/faultlens.webp)](https://raw.githubusercontent.com/arpitkjaiswal/FaultLens/main/docs/faultlens-tour.mp4)
 
 </div>
 
