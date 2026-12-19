@@ -3,8 +3,10 @@ import {
   apiKeyItemSchema,
   auditEventSchema,
   authTokenSchema,
+  changePasswordResultSchema,
   createdApiKeySchema,
   executionResultSchema,
+  forgotPasswordResultSchema,
   healthSchema,
   hypothesisSchema,
   incidentSchema,
@@ -12,6 +14,7 @@ import {
   principalSchema,
   reportSchema,
   repositorySchema,
+  resetPasswordResultSchema,
   reviewEventSchema,
   reviewInputSchema,
   reviewResultSchema,
@@ -82,6 +85,9 @@ export interface FaultLensApi {
   getTrace?(traceId: string, signal?: AbortSignal): Promise<TracePayload>;
   login?(email: string, password: string): Promise<z.infer<typeof authTokenSchema>>;
   register?(input: RegisterInput): Promise<z.infer<typeof authTokenSchema>>;
+  forgotPassword?(email: string): Promise<z.infer<typeof forgotPasswordResultSchema>>;
+  resetPassword?(token: string, newPassword: string): Promise<z.infer<typeof resetPasswordResultSchema>>;
+  changePassword?(currentPassword: string, newPassword: string): Promise<z.infer<typeof changePasswordResultSchema>>;
   logout?(): Promise<{ revoked: boolean }>;
   getMe?(signal?: AbortSignal): Promise<Principal>;
   listApiKeys?(signal?: AbortSignal): Promise<ApiKeyItem[]>;
@@ -235,6 +241,18 @@ export function createHttpApi(options: HttpOptions): FaultLensApi {
     register: input => request('/auth/register', authTokenSchema, {
       method: 'POST',
       body: JSON.stringify(input),
+    }),
+    forgotPassword: email => request('/auth/forgot-password', forgotPasswordResultSchema, {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+    resetPassword: (token, newPassword) => request('/auth/reset-password', resetPasswordResultSchema, {
+      method: 'POST',
+      body: JSON.stringify({ token, new_password: newPassword }),
+    }),
+    changePassword: (currentPassword, newPassword) => request('/auth/change-password', changePasswordResultSchema, {
+      method: 'POST',
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
     }),
     logout: () => request('/auth/logout', z.object({ revoked: z.boolean() }), {
       method: 'POST',

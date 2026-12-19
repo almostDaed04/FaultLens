@@ -25,18 +25,22 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import __version__
 from .auth import Principal, require_role, resolve_principal
 from .config import Settings
+from .email import send_password_reset_email
 from .lab import Runner, trigger
 from .metrics import MetricsRegistry, configure_logging
 from .queue import build_queue, dispatch_outbox_once
 from .repo import parse_github_webhook
 from .schemas import (
     AlertIncidentCreate,
+    ChangePasswordRequest,
     Checkout,
     CreateApiKey,
+    ForgotPasswordRequest,
     LogIngestBatch,
     LoginRequest,
     RegisterRepository,
     RegisterUser,
+    ResetPasswordRequest,
     Review,
     Start,
     TraceIngestBatch,
@@ -291,6 +295,47 @@ def create_app(
         if principal.auth_type == "jwt" and principal.jti and principal.exp:
             s.revoke_token(principal.jti, principal.exp)
         return {"revoked": True}
+
+    @api.post("/auth/forgot-password")
+    def forgot_password(request: Request, data: ForgotPasswordRequest):
+        _check_rate_limit(request, "auth_forgot")
+        s, _, _ = _ctx()
+        issued = s.create_password_reset_token(data.email, ttl_s=cfg.reset_token_ttl_s)
+        delivered = False
+        dev_token = None
+        if issued is not None:
+            target_email, token = issued
+            delivered = send_password_reset_email(cfg, target_email, token)
+            if cfg.expose_reset_token:
+                dev_token = token
+        # Always return the same generic message to prevent email/account enumeration.
+        body: dict[str, Any] = {
+            "accepted": True,
+            "message": "If an account exists for that email, a password reset link has been sent.",
+            "email_sent": delivered if cfg.expose_reset_token else None,
+        }
+        if dev_token is not None:
+            body["reset_token"] = dev_token
+        return body
+
+    @api.post("/auth/reset-password")
+    def reset_password(request: Request, data: ResetPasswordRequest):
+        _check_rate_limit(request, "auth_reset")
+        s, _, _ = _ctx()
+        return s.reset_password_with_token(data.token, data.new_password)
+
+    @api.post("/auth/change-password")
+    def change_password(request: Request, data: ChangePasswordRequest):
+        s, _, _ = _ctx()
+        principal = _principal(request, "viewer")
+        if principal.auth_type != "jwt":
+            raise HTTPException(400, "Password change requires a signed-in user session")
+        return s.change_user_password(
+            principal.user_id,
+            principal.tenant_id,
+            data.current_password,
+            data.new_password,
+        )
 
     @api.post("/auth/api-keys", status_code=201)
     def create_api_key(request: Request, data: CreateApiKey):

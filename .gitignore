@@ -13,3 +13,13 @@ test-results/
 __pycache__/
 .pytest_cache/
 *.py[cod]
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.log
+*.pem
+*.key
+.vscode/
+.idea/
+apps/web/AGENTS.md

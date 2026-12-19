@@ -70,6 +70,20 @@ class LoginRequest(Input):
     password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
 
 
+class ForgotPasswordRequest(Input):
+    email: Annotated[str, StringConstraints(min_length=5, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
+
+
+class ResetPasswordRequest(Input):
+    token: Annotated[str, StringConstraints(min_length=16, max_length=256)]
+    new_password: Annotated[str, StringConstraints(min_length=8, max_length=128)]
+
+
+class ChangePasswordRequest(Input):
+    current_password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    new_password: Annotated[str, StringConstraints(min_length=8, max_length=128)]
+
+
 class CreateApiKey(Input):
     name: Annotated[str, StringConstraints(min_length=2, max_length=100)]
     role: Role = "reviewer"

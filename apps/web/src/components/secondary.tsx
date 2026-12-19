@@ -126,12 +126,28 @@ function BackendOpsPanels() {
   const { api, auth, setAuth, clearAuth, notify } = useApp();
   const qc = useQueryClient();
 
+  const [initialResetToken] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return new URLSearchParams(window.location.search).get('reset_token') ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [tenantName, setTenantName] = useState('Engineering');
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(
+    initialResetToken ? 'reset' : 'login',
+  );
+  const [resetToken, setResetToken] = useState(initialResetToken);
+  const [newPassword, setNewPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [updatedPassword, setUpdatedPassword] = useState('');
   const [apiKeyDraft, setApiKeyDraft] = useState('');
-  const [authFeedback, setAuthFeedback] = useState('');
+  const [authFeedback, setAuthFeedback] = useState(
+    initialResetToken ? 'Reset token loaded from link. Enter your new password below.' : '',
+  );
 
   const [repoOwner, setRepoOwner] = useState('');
   const [repoName, setRepoName] = useState('');
@@ -193,14 +209,48 @@ function BackendOpsPanels() {
 
   const signIn = useMutation({
     mutationFn: async () => {
-      if (authMode === 'login') return api.login!(email, password);
-      return api.register!({ email, password, tenant_name: tenantName, role: 'admin' });
+      if (authMode === 'login') return { kind: 'auth' as const, data: await api.login!(email, password) };
+      if (authMode === 'register')
+        return {
+          kind: 'auth' as const,
+          data: await api.register!({ email, password, tenant_name: tenantName, role: 'admin' }),
+        };
+      if (authMode === 'forgot') return { kind: 'forgot' as const, data: await api.forgotPassword!(email) };
+      return { kind: 'reset' as const, data: await api.resetPassword!(resetToken, newPassword) };
     },
     onSuccess: (res) => {
-      setAuth({ token: res.access_token, apiKey: '' });
-      setPassword('');
-      setAuthFeedback(`Signed in as ${res.user.email} (${res.user.role}).`);
-      notify('Signed in.');
+      if (res.kind === 'auth') {
+        setAuth({ token: res.data.access_token, apiKey: '' });
+        setPassword('');
+        setAuthFeedback(`Signed in as ${res.data.user.email} (${res.data.user.role}).`);
+        notify('Signed in.');
+      } else if (res.kind === 'forgot') {
+        if (res.data.reset_token) {
+          setResetToken(res.data.reset_token);
+          setAuthMode('reset');
+          setAuthFeedback('Dev reset token generated and pre-filled. Enter your new password below.');
+        } else {
+          setAuthFeedback(res.data.message);
+        }
+        notify('Password reset requested.');
+      } else {
+        setResetToken('');
+        setNewPassword('');
+        setAuthMode('login');
+        setAuthFeedback('Password reset complete. You can now sign in with your new password.');
+        notify('Password updated.');
+      }
+    },
+    onError: (e) => setAuthFeedback(e.message),
+  });
+
+  const changePw = useMutation({
+    mutationFn: () => api.changePassword!(currentPassword, updatedPassword),
+    onSuccess: () => {
+      setCurrentPassword('');
+      setUpdatedPassword('');
+      setAuthFeedback('Password changed successfully.');
+      notify('Password updated.');
     },
     onError: (e) => setAuthFeedback(e.message),
   });
@@ -353,16 +403,42 @@ function BackendOpsPanels() {
           <button
             type="button"
             className={authMode === 'login' ? 'active' : ''}
-            onClick={() => setAuthMode('login')}
+            onClick={() => {
+              setAuthMode('login');
+              setAuthFeedback('');
+            }}
           >
             Sign in
           </button>
           <button
             type="button"
             className={authMode === 'register' ? 'active' : ''}
-            onClick={() => setAuthMode('register')}
+            onClick={() => {
+              setAuthMode('register');
+              setAuthFeedback('');
+            }}
           >
             Register
+          </button>
+          <button
+            type="button"
+            className={authMode === 'forgot' ? 'active' : ''}
+            onClick={() => {
+              setAuthMode('forgot');
+              setAuthFeedback('');
+            }}
+          >
+            Forgot password
+          </button>
+          <button
+            type="button"
+            className={authMode === 'reset' ? 'active' : ''}
+            onClick={() => {
+              setAuthMode('reset');
+              setAuthFeedback('');
+            }}
+          >
+            Reset password
           </button>
         </div>
         <form
@@ -372,24 +448,109 @@ function BackendOpsPanels() {
             signIn.mutate();
           }}
         >
-          <label className="field">
-            Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <label className="field">
-            Password
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </label>
+          {(authMode === 'login' || authMode === 'register' || authMode === 'forgot') && (
+            <label className="field">
+              Email
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            </label>
+          )}
+          {(authMode === 'login' || authMode === 'register') && (
+            <label className="field">
+              Password
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            </label>
+          )}
           {authMode === 'register' && (
             <label className="field">
               Workspace name
               <input value={tenantName} onChange={(e) => setTenantName(e.target.value)} required />
             </label>
           )}
+          {authMode === 'reset' && (
+            <>
+              <label className="field">
+                Reset token
+                <input
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  placeholder="Paste reset token from email"
+                  required
+                  minLength={16}
+                />
+              </label>
+              <label className="field">
+                New password (min 8 chars)
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                  minLength={8}
+                />
+              </label>
+            </>
+          )}
           <button className="button primary" disabled={signIn.isPending}>
-            {signIn.isPending ? 'Working…' : authMode === 'login' ? 'Sign in' : 'Create account'}
+            {signIn.isPending
+              ? 'Working…'
+              : authMode === 'login'
+                ? 'Sign in'
+                : authMode === 'register'
+                  ? 'Create account'
+                  : authMode === 'forgot'
+                    ? 'Send reset link'
+                    : 'Set new password'}
           </button>
+          {authMode === 'login' && (
+            <button
+              className="text-link"
+              type="button"
+              style={{ width: 'fit-content' }}
+              onClick={() => {
+                setAuthMode('forgot');
+                setAuthFeedback('');
+              }}
+            >
+              Forgot your password?
+            </button>
+          )}
         </form>
+        {me.data?.auth_type === 'jwt' && api.changePassword && (
+          <details style={{ marginTop: 12 }}>
+            <summary style={{ cursor: 'pointer', fontSize: 13 }}>Change password</summary>
+            <form
+              className="stack-sm"
+              style={{ marginTop: 8 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                changePw.mutate();
+              }}
+            >
+              <label className="field">
+                Current password
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="field">
+                New password (min 8 chars)
+                <input
+                  type="password"
+                  value={updatedPassword}
+                  onChange={(e) => setUpdatedPassword(e.target.value)}
+                  required
+                  minLength={8}
+                />
+              </label>
+              <button className="button" disabled={changePw.isPending}>
+                {changePw.isPending ? 'Updating…' : 'Update password'}
+              </button>
+            </form>
+          </details>
+        )}
         <div className="stack-sm" style={{ marginTop: 12 }}>
           <label className="field">
             Or use API key

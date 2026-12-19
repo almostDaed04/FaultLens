@@ -217,4 +217,16 @@ describe('Extended backend endpoints', () => {
     expect(await api.retryOutbox!('evt-1')).toEqual({ id: 'evt-1', status: 'pending' });
     expect(fetcher.mock.calls[3][0]).toBe('https://api.example.test/api/v1/outbox/evt-1/retry');
   });
+
+  it('supports forgot, reset, and change password flows', async () => {
+    const { api } = setup([
+      json({ accepted: true, message: 'If an account exists for that email, a password reset link has been sent.' }),
+      json({ reset: true }),
+      json({ changed: true }),
+    ]);
+    const forgot = await api.forgotPassword!('dev@acme.test');
+    expect(forgot.accepted).toBe(true);
+    expect((await api.resetPassword!('a'.repeat(32), 'new-password-123')).reset).toBe(true);
+    expect((await api.changePassword!('old-password-123', 'new-password-456')).changed).toBe(true);
+  });
 });

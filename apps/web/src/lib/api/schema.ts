@@ -115,6 +115,16 @@ export const authTokenSchema=z.object({
   token_type:z.string(),
 });
 
+export const forgotPasswordResultSchema=z.object({
+  accepted:z.boolean(),
+  message:z.string(),
+  email_sent:z.boolean().nullable().optional(),
+  reset_token:z.string().optional(),
+});
+
+export const resetPasswordResultSchema=z.object({reset:z.boolean()});
+export const changePasswordResultSchema=z.object({changed:z.boolean()});
+
 export const apiKeyItemSchema=z.object({
   id:z.string(),name:z.string(),prefix:z.string(),role:roleSchema,
   created_at:z.string(),last_used_at:z.string().nullable().optional(),

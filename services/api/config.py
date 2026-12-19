@@ -121,6 +121,17 @@ class Settings:
     rate_limit_per_min: int = 60
     retention_days: int = 30
 
+    # Password Reset / Optional SMTP Delivery
+    reset_token_ttl_s: int = 1800
+    expose_reset_token: bool = False
+    frontend_url: str = "http://127.0.0.1:3000"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
+
     @property
     def db_backend(self) -> str:
         url = self.database_url.strip().lower()
@@ -216,5 +227,14 @@ class Settings:
             log_json=_bool("FAULTLENS_LOG_JSON", False),
             rate_limit_per_min=_int("FAULTLENS_RATE_LIMIT_PER_MIN", 60, minimum=1),
             retention_days=_int("FAULTLENS_RETENTION_DAYS", 30, minimum=1),
+            reset_token_ttl_s=_int("FAULTLENS_RESET_TOKEN_TTL_S", 1800, minimum=60),
+            expose_reset_token=_bool("FAULTLENS_EXPOSE_RESET_TOKEN", False),
+            frontend_url=os.getenv("FAULTLENS_FRONTEND_URL", "http://127.0.0.1:3000").strip().rstrip("/"),
+            smtp_host=os.getenv("FAULTLENS_SMTP_HOST", "").strip(),
+            smtp_port=_int("FAULTLENS_SMTP_PORT", 587, minimum=1),
+            smtp_user=os.getenv("FAULTLENS_SMTP_USER", "").strip(),
+            smtp_password=os.getenv("FAULTLENS_SMTP_PASSWORD", ""),
+            smtp_from=os.getenv("FAULTLENS_SMTP_FROM", "").strip(),
+            smtp_use_tls=_bool("FAULTLENS_SMTP_USE_TLS", True),
         )
 

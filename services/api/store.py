@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
+import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -186,6 +188,124 @@ class Store:
         with self.db() as db:
             row = db.execute("SELECT COUNT(*) FROM users").fetchone()
             return bool(row and row[0] > 0)
+
+    def create_password_reset_token(
+        self,
+        email: str,
+        *,
+        ttl_s: int = 1800,
+        now_epoch: int | None = None,
+    ) -> tuple[str, str] | None:
+        """Create a hashed single-use reset token for an active user. Returns (email, token) or None."""
+        email_norm = email.strip().lower()
+        epoch = now_epoch if now_epoch is not None else int(time.time())
+        ts = now()
+        with self.db(True) as db:
+            row = db.execute(
+                "SELECT id, tenant_id, email, active FROM users WHERE email=?",
+                (email_norm,),
+            ).fetchone()
+            if not row or not row[3]:
+                return None
+            user_id, tenant_id, user_email = row[0], row[1], row[2]
+            # Invalidate previous unused reset tokens for this user before issuing a new one.
+            db.execute(
+                "UPDATE password_reset_tokens SET used_at=? WHERE user_id=? AND used_at IS NULL",
+                (ts, user_id),
+            )
+            raw_token = secrets.token_urlsafe(32)
+            token_hash = hash_api_key(raw_token)
+            db.execute(
+                """INSERT INTO password_reset_tokens(id, user_id, token_hash, expires_at, used_at, created_at)
+                   VALUES (?,?,?,?,?,?)""",
+                (str(uuid.uuid4()), user_id, token_hash, epoch + ttl_s, None, ts),
+            )
+            self._audit(
+                db,
+                tenant_id=tenant_id,
+                actor_id=user_id,
+                action="user.password_reset_requested",
+                resource_type="user",
+                resource_id=user_id,
+                metadata={"email": user_email},
+            )
+            return user_email, raw_token
+
+    def reset_password_with_token(
+        self,
+        token: str,
+        new_password: str,
+        *,
+        now_epoch: int | None = None,
+    ) -> dict[str, Any]:
+        """Validate a single-use reset token and replace the user's password hash."""
+        epoch = now_epoch if now_epoch is not None else int(time.time())
+        token_hash = hash_api_key(token.strip())
+        ts = now()
+        with self.db(True) as db:
+            row = db.execute(
+                """SELECT p.id, p.user_id, p.expires_at, p.used_at, u.tenant_id, u.active
+                   FROM password_reset_tokens p JOIN users u ON p.user_id=u.id
+                   WHERE p.token_hash=?""",
+                (token_hash,),
+            ).fetchone()
+            if not row:
+                raise HTTPException(400, "Invalid or expired reset token")
+            reset_id, user_id, expires_at, used_at, tenant_id, active = row
+            if used_at is not None or int(expires_at) <= epoch or not active:
+                raise HTTPException(400, "Invalid or expired reset token")
+            db.execute(
+                "UPDATE users SET password_hash=? WHERE id=?",
+                (hash_password(new_password), user_id),
+            )
+            db.execute(
+                "UPDATE password_reset_tokens SET used_at=? WHERE user_id=? AND used_at IS NULL",
+                (ts, user_id),
+            )
+            self._audit(
+                db,
+                tenant_id=tenant_id,
+                actor_id=user_id,
+                action="user.password_reset_completed",
+                resource_type="user",
+                resource_id=user_id,
+                metadata={"reset_id": reset_id},
+            )
+            return {"reset": True}
+
+    def change_user_password(
+        self,
+        user_id: str,
+        tenant_id: str,
+        current_password: str,
+        new_password: str,
+    ) -> dict[str, bool]:
+        with self.db(True) as db:
+            row = db.execute(
+                "SELECT password_hash, active FROM users WHERE id=? AND tenant_id=?",
+                (user_id, tenant_id),
+            ).fetchone()
+            if not row or not row[1]:
+                raise HTTPException(404, "User not found")
+            if not verify_password(current_password, row[0]):
+                raise HTTPException(401, "Current password is incorrect")
+            db.execute(
+                "UPDATE users SET password_hash=? WHERE id=?",
+                (hash_password(new_password), user_id),
+            )
+            db.execute(
+                "UPDATE password_reset_tokens SET used_at=? WHERE user_id=? AND used_at IS NULL",
+                (now(), user_id),
+            )
+            self._audit(
+                db,
+                tenant_id=tenant_id,
+                actor_id=user_id,
+                action="user.password_changed",
+                resource_type="user",
+                resource_id=user_id,
+            )
+            return {"changed": True}
 
     def create_api_key(
         self,
@@ -1435,6 +1555,10 @@ class Store:
         )
         with self.db(True) as db:
             c_tok = db.execute("DELETE FROM revoked_tokens WHERE expires_at < ?", (epoch,)).rowcount
+            c_reset = db.execute(
+                "DELETE FROM password_reset_tokens WHERE expires_at < ? OR used_at IS NOT NULL",
+                (epoch,),
+            ).rowcount
             c_logs = db.execute("DELETE FROM telemetry_logs WHERE observed_at < ?", (cutoff_iso,)).rowcount
             c_spans = db.execute("DELETE FROM telemetry_spans WHERE observed_at < ?", (cutoff_iso,)).rowcount
             c_out = db.execute(
@@ -1447,6 +1571,7 @@ class Store:
             ).rowcount
         return {
             "revoked_tokens_deleted": max(0, c_tok or 0),
+            "password_reset_tokens_deleted": max(0, c_reset or 0),
             "telemetry_logs_deleted": max(0, c_logs or 0),
             "telemetry_spans_deleted": max(0, c_spans or 0),
             "outbox_events_deleted": max(0, c_out or 0),
